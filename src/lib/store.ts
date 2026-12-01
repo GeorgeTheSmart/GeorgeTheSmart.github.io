@@ -1,0 +1,29 @@
+// Tiny mutable stores shared between DOM and WebGL without React re-renders.
+import * as THREE from 'three'
+
+export const scrollState = {
+  y: 0,
+  progress: 0, // 0..1 over the whole page
+  velocity: 0,
+}
+
+export const pointer = {
+  x: 0, // -1..1
+  y: 0,
+  sx: 0, // smoothed
+  sy: 0,
+}
+
+/** What the 3D scene should look like right now; DOM sections write, GL reads. */
+export const sceneTarget = {
+  colorA: new THREE.Color('#6b5cff'),
+  colorB: new THREE.Color('#00e1ff'),
+  // hero = 0, about = 1, work = 2, contact = 3, project page = 4
+  mode: 0,
+  intro: 0, // 0 → 1 once the preloader finishes
+}
+
+export const prefersReducedMotion =
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
