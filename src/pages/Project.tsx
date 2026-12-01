@@ -20,8 +20,8 @@ export default function Project() {
     if (!p) return
     sceneTarget.mode = 4
     sceneTarget.colorA.set(p.palette[0]); sceneTarget.colorB.set(p.palette[1])
-    document.title = `${p.title} — Case study`
-    return () => { document.title = `${site.firstName} — ${site.role}` }
+    document.title = `${p.title} | George A`
+    return () => { document.title = 'George A | Portfolio' }
   }, [p])
 
   useGsap(root, () => {
@@ -56,7 +56,7 @@ export default function Project() {
       </section>
       <div className="proj-cover section">
         <div className="cover cover-xl" style={coverStyle(p.palette)}>
-          <span className="mono">{p.client} — {p.year}</span>
+          <span className="mono">{p.client} · {p.year}</span>
           <strong>{p.summary}</strong>
         </div>
       </div>

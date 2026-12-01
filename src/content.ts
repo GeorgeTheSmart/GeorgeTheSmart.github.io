@@ -8,13 +8,13 @@ export const site = {
   lastName: '', // optional second hero line, e.g. your surname
   logoSuffix: 'dev', // italic word after your name in the nav
   role: 'AI Engineer & Systems Developer',
-  location: 'Chennai, India — working worldwide',
+  location: 'Chennai, India. Working worldwide',
   timezone: 'Asia/Kolkata', // IANA zone for the footer clock
   email: 'a.georgethesmart@gmail.com',
-  available: 'Embedded SWE Intern @ KONE — since Sep 2026',
+  available: 'Embedded SWE Intern @ KONE since Sep 2026',
   heroTag: { before: 'Building', em: 'intelligent', after: 'systems, model to metal.' },
   manifesto:
-    'Embedded Software Engineer Intern at KONE. I build intelligent systems end to end — AI agents that reason, tutor and respond to incidents, and low-latency C++ engines engineered for speed. I care about the hard parts: making models useful for real people and making systems fast and correct.',
+    'Embedded Software Engineer Intern at KONE. I build intelligent systems end to end: AI agents that reason, tutor and respond to incidents, and low-latency C++ engines engineered for speed. I care about the hard parts: making models useful for real people and making systems fast and correct.',
   stats: [
     { n: 4, suffix: '', label: 'Featured projects' },
     { n: 8, suffix: '+', label: 'Languages & frameworks' },
@@ -59,9 +59,9 @@ export const projects: Project[] = [
     tags: ['AI Agents', 'LLMs', 'AIOps', 'Cloud'],
     summary: 'An AI agent that triages and responds to IT incidents on a self-service cloud platform.',
     challenge:
-      'When an incident fires, engineers lose critical minutes gathering context — reading alerts, logs and runbooks before they can even start fixing anything.',
+      'When an incident fires, engineers lose critical minutes gathering context, reading alerts, logs and runbooks before they can even start fixing anything.',
     solution:
-      'Clearpath (formerly OpsPilot) is an agent that picks up incidents, gathers the surrounding signals, classifies severity and proposes — or executes — the next response steps, all inside a self-service cloud platform.',
+      'Clearpath (formerly OpsPilot) is an agent that picks up incidents, gathers the surrounding signals, classifies severity and proposes or executes the next response steps, all inside a self-service cloud platform.',
     features: [
       'Automated incident intake and triage',
       'Context gathering from alerts, logs and runbooks',
@@ -84,11 +84,11 @@ export const projects: Project[] = [
     status: 'In development',
     role: 'Systems engineering',
     tags: ['C++20', 'HFT', 'Order Book', 'Matching Engine'],
-    summary: 'An NSE-style stock exchange matching engine in C++20 — ~27M messages/s with zero allocations on the hot path.',
+    summary: 'An NSE-style stock exchange matching engine in C++20, handling ~27M messages/s with zero allocations on the hot path.',
     challenge:
-      'Exchange-grade matching has to be fast, deterministic and correct under heavy order flow — every allocation and branch on the hot path matters.',
+      'Exchange-grade matching has to be fast, deterministic and correct under heavy order flow. Every allocation and branch on the hot path matters.',
     solution:
-      'Meridian (formerly Apex-LOB) is the exchange side of the market, built to NSE’s published rules: a pinned single-writer matching thread fed by lock-free rings, a write-ahead journal for crash recovery, sharding by instrument, and a TCP/UDP network edge — verified by differential fuzzing and sanitizers.',
+      'Meridian (formerly Apex-LOB) is the exchange side of the market, built to NSE’s published rules: a pinned single-writer matching thread fed by lock-free rings, a write-ahead journal for crash recovery, sharding by instrument, and a TCP/UDP network edge. It is verified by differential fuzzing and sanitizers.',
     features: [
       'Price-time priority book with LIMIT / MARKET / SL / SL-M, icebergs and self-trade prevention',
       'Zero heap allocations, no locks, no syscalls on the hot path (lock-free SPSC rings)',
@@ -113,7 +113,7 @@ export const projects: Project[] = [
     tags: ['PyTorch', 'Transformers', 'OCR', 'Multimodal AI'],
     summary: 'A multimodal AI learning assistant that helps visually impaired students access educational content.',
     challenge:
-      'Most learning material is locked in printed pages, slides and images — formats that visually impaired students cannot easily access on their own.',
+      'Most learning material is locked in printed pages, slides and images, formats that visually impaired students cannot easily access on their own.',
     solution:
       'EduVision combines OCR and computer vision to extract content, then uses NLP and generative AI to summarise it, build quizzes and tutor each student adaptively.',
     features: [
@@ -140,7 +140,7 @@ export const projects: Project[] = [
     tags: ['LLMs', 'RAG', 'Reinforcement Learning', 'MDPs'],
     summary: 'A multi-agent tutoring framework that uses reinforcement learning to personalise how it teaches.',
     challenge:
-      'LLM tutors answer questions, but they don’t learn how a specific student learns — every student gets the same teaching strategy.',
+      'LLM tutors answer questions, but they don’t learn how a specific student learns, so every student gets the same teaching strategy.',
     solution:
       'Reinforced-LLM Tutor models tutoring as a Markov Decision Process: agents maintain a dynamic student profile, evaluate understanding and use reinforcement learning to choose the next teaching intervention, grounded by RAG.',
     features: [
@@ -175,7 +175,7 @@ export const capabilities = [
 ]
 
 export const process = [
-  { n: '01', title: 'Understand', text: 'Start from the real problem — the user, the constraint, the failure mode — before touching a model or a line of code.' },
+  { n: '01', title: 'Understand', text: 'Start from the real problem (the user, the constraint, the failure mode) before touching a model or a line of code.' },
   { n: '02', title: 'Prototype', text: 'Build the smallest working version fast, measure it, and let the results decide the architecture.' },
   { n: '03', title: 'Engineer', text: 'Harden it: clean abstractions, tests, and performance work where it actually matters.' },
   { n: '04', title: 'Ship', text: 'Deploy, observe, iterate. A system isn’t done until people are using it.' },
