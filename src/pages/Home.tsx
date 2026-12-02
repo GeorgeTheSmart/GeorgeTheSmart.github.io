@@ -1,7 +1,7 @@
 import Hero from '../sections/Hero'
 import About from '../sections/About'
-import Work from '../sections/Work'
-import Engine from '../sections/Engine'
+import Story from '../sections/Story'
+import StoryRail from '../components/StoryRail'
 import Process from '../sections/Process'
 import Contact from '../sections/Contact'
 
@@ -10,10 +10,10 @@ export default function Home({ ready }: { ready: boolean }) {
     <main>
       <Hero ready={ready} />
       <About />
-      <Work />
-      <Engine />
+      <Story />
       <Process />
       <Contact />
+      <StoryRail />
     </main>
   )
 }

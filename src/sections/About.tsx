@@ -32,7 +32,7 @@ export default function About() {
 
   return (
     <section className="about section" id="about" ref={root}>
-      <div className="section-label mono"><span>01</span> About</div>
+      <div className="section-label mono"><span>Prologue</span> Who I am</div>
       <p className="manifesto">
         {site.manifesto.split(' ').map((w, i) => (
           <span className="w" key={i}>{w} </span>

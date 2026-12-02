@@ -34,9 +34,8 @@ export default function Nav({ ready }: { ready: boolean }) {
         <span className="logo-mark" />{site.firstName}<em>{site.logoSuffix}</em>
       </TLink>
       <nav className="nav-links">
-        <TLink to="/#work" label="Work">Work</TLink>
+        <TLink to="/#story" label="Story">Story</TLink>
         <TLink to="/#about" label="About">About</TLink>
-        <TLink to="/#engine" label="Engine">Engine</TLink>
         <TLink to="/#process" label="Process">Process</TLink>
       </nav>
       <div className="nav-right">

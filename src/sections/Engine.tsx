@@ -52,7 +52,7 @@ function botStep(book: OrderBook) {
 
 type Tape = Trade & { mine: boolean }
 
-export default function Engine() {
+export default function Engine({ label = 'Try it' }: { label?: string }) {
   const root = useRef<HTMLElement>(null)
   const intro = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -197,7 +197,7 @@ export default function Engine() {
     <section className="engine" id="engine" ref={root} aria-label="The Engine: live order book">
       <div className="engine-sticky">
         <div className="engine-intro" ref={intro}>
-          <div className="section-label mono"><span>03</span> The Engine</div>
+          <div className="section-label mono"><span>04</span> {label}</div>
           <h2 className="big-title">Into the <em className="serif">silicon</em></h2>
           <p className="mono muted">Keep scrolling. We are going inside Meridian.</p>
         </div>
