@@ -37,7 +37,6 @@ export default function Hero({ ready }: { ready: boolean }) {
     <section className="hero" ref={root} style={{ visibility: ready ? 'visible' : 'hidden' }}>
       <div className="hero-inner">
         <div className="hero-top hero-fade">
-          <span className="mono">( Portfolio {new Date().getFullYear()} )</span>
           <span className="mono status"><i className="dot" />{site.available}</span>
         </div>
         <h1 className="hero-name">

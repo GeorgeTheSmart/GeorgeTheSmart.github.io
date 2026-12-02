@@ -11,16 +11,16 @@ export const site = {
   location: 'Chennai, India. Working worldwide',
   timezone: 'Asia/Kolkata', // IANA zone for the footer clock
   email: 'a.georgethesmart@gmail.com',
-  available: 'Embedded SWE Intern @ KONE since Sep 2026',
+  available: 'Open to collaborations',
   heroTag: { before: 'Building', em: 'intelligent', after: 'systems, model to metal.' },
   manifesto:
-    'Embedded Software Engineer Intern at KONE. I build intelligent systems end to end: AI agents that reason, tutor and respond to incidents, and low-latency C++ engines engineered for speed. I care about the hard parts: making models useful for real people and making systems fast and correct.',
+    'I build intelligent systems end to end: AI agents that reason, tutor and respond to incidents, and low-latency C++ engines engineered for speed. I care about the hard parts: making models useful for real people and making systems fast and correct. These days that includes embedded software at KONE.',
   stats: [
     { n: 4, suffix: '', label: 'Featured projects' },
     { n: 8, suffix: '+', label: 'Languages & frameworks' },
     { n: 2, suffix: '', label: 'Systems in active development' },
   ],
-  marquee: ['Embedded @ KONE', 'AI Agents', 'LLMs & RAG', 'Reinforcement Learning', 'C++20', 'Low-latency Systems', 'Multimodal AI', 'AIOps'],
+  marquee: ['AI Agents', 'Embedded Systems', 'LLMs & RAG', 'Reinforcement Learning', 'C++20', 'Low-latency Systems', 'Multimodal AI', 'AIOps'],
   socials: [
     { label: 'GitHub', href: 'https://github.com/GeorgeTheSmart' },
     { label: 'LinkedIn', href: 'https://www.linkedin.com/in/george-a-a2b664291/' },

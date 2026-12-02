@@ -109,7 +109,7 @@ main, .nav, .contact { position: relative; z-index: 2; }
 /* ── Hero ─────────────────────────── */
 .hero { position: relative; min-height: 100svh; display: flex; flex-direction: column; justify-content: space-between; }
 .hero-inner { flex: 1; display: flex; flex-direction: column; justify-content: space-between; padding: 96px var(--gutter) 32px; }
-.hero-top { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.hero-top { display: flex; justify-content: flex-end; gap: 16px; flex-wrap: wrap; }
 .status { display: inline-flex; align-items: center; gap: 8px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
 .hero-name {
