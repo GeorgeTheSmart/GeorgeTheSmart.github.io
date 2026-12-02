@@ -1,19 +1,20 @@
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei'
+import { Environment, Lightformer, PerformanceMonitor, RoundedBox } from '@react-three/drei'
 import { EffectComposer, Bloom, ChromaticAberration, Noise, Vignette } from '@react-three/postprocessing'
 import { BlendFunction, ChromaticAberrationEffect } from 'postprocessing'
 import * as THREE from 'three'
-import { blobFragment, blobVertex, particleFragment, particleVertex } from './shaders'
+import { particleFragment, particleVertex } from './shaders'
+import { boardFragment, dieFragment, traceFragment, traceVertex, uvVertex, viaFragment, viaVertex } from './chipShaders'
 import { pointer, scrollState, sceneTarget, prefersReducedMotion } from '../lib/store'
 
-type Layout = { x: number; y: number; z: number; s: number; amp: number }
+type Layout = { x: number; y: number; z: number; s: number }
 const LAYOUTS: Layout[] = [
-  { x: 1.35, y: 0.05, z: 0, s: 1.0, amp: 0.28 }, // hero
-  { x: -1.9, y: -0.1, z: -0.6, s: 0.72, amp: 0.4 }, // about
-  { x: 2.6, y: 0.2, z: -2.4, s: 0.6, amp: 0.22 }, // work
-  { x: 1.9, y: -0.2, z: -0.8, s: 1.05, amp: 0.34 }, // contact
-  { x: 0, y: 0.55, z: -0.5, s: 0.85, amp: 0.3 }, // project detail
+  { x: 1.7, y: 0.0, z: 0, s: 1.0 }, // hero
+  { x: -1.9, y: -0.1, z: -0.6, s: 0.72 }, // about
+  { x: 2.6, y: 0.2, z: -2.4, s: 0.6 }, // work
+  { x: 1.9, y: -0.2, z: -0.8, s: 1.05 }, // contact
+  { x: 0, y: 0.55, z: -0.5, s: 0.85 }, // project detail
 ]
 
 const damp = THREE.MathUtils.damp
@@ -26,85 +27,185 @@ function depthFor(L: Layout, mobile: boolean) {
   return z
 }
 
-function Blob() {
-  const mesh = useRef<THREE.Mesh>(null!)
-  const { viewport } = useThree()
-  const uniforms = useMemo(
+const PINS_PER_SIDE = 12
+const HALF = 0.72 // half-width of the chip package
+
+/** Manhattan-routed traces fanning out from every pin, with per-vertex distance for pulses. */
+function buildTraces() {
+  const pos: number[] = []
+  const dist: number[] = []
+  const len: number[] = []
+  const seed: number[] = []
+  const vias: number[] = []
+  const viaSeed: number[] = []
+  const sides = [
+    { n: [1, 0], t: [0, 1] },
+    { n: [-1, 0], t: [0, -1] },
+    { n: [0, 1], t: [-1, 0] },
+    { n: [0, -1], t: [1, 0] },
+  ]
+  const rnd = (a: number, b: number) => a + Math.random() * (b - a)
+  for (const { n, t } of sides) {
+    for (let i = 0; i < PINS_PER_SIDE; i++) {
+      const off = -0.6 + (i / (PINS_PER_SIDE - 1)) * 1.2
+      const spread = (i - (PINS_PER_SIDE - 1) / 2) / ((PINS_PER_SIDE - 1) / 2)
+      const p0 = [n[0] * (HALF + 0.1) + t[0] * off, n[1] * (HALF + 0.1) + t[1] * off]
+      const a = rnd(0.12, 0.45)
+      const p1 = [p0[0] + n[0] * a, p0[1] + n[1] * a]
+      const b = spread * rnd(0.2, 0.9)
+      const p2 = [p1[0] + t[0] * b, p1[1] + t[1] * b]
+      const c = rnd(0.35, 1.5)
+      const p3 = [p2[0] + n[0] * c, p2[1] + n[1] * c]
+      const pts = [p0, p1, p2, p3]
+      const s = Math.random()
+      let acc = 0
+      const total = a + Math.abs(b) + c
+      for (let k = 0; k < 3; k++) {
+        const A = pts[k], B = pts[k + 1]
+        const l = Math.hypot(B[0] - A[0], B[1] - A[1])
+        pos.push(A[0], 0, A[1], B[0], 0, B[1])
+        dist.push(acc, acc + l)
+        len.push(total, total)
+        seed.push(s, s)
+        acc += l
+      }
+      vias.push(p3[0], 0.001, p3[1])
+      viaSeed.push(s)
+    }
+  }
+  const lines = new THREE.BufferGeometry()
+  lines.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  lines.setAttribute('aDist', new THREE.Float32BufferAttribute(dist, 1))
+  lines.setAttribute('aLen', new THREE.Float32BufferAttribute(len, 1))
+  lines.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 1))
+  const dots = new THREE.BufferGeometry()
+  dots.setAttribute('position', new THREE.Float32BufferAttribute(vias, 3))
+  dots.setAttribute('aSeed', new THREE.Float32BufferAttribute(viaSeed, 1))
+  return { lines, dots }
+}
+
+/** Gold-ish pins along the four package edges. */
+function Pins() {
+  const ref = useRef<THREE.InstancedMesh>(null!)
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4()
+    let k = 0
+    for (let side = 0; side < 4; side++) {
+      for (let i = 0; i < PINS_PER_SIDE; i++) {
+        const off = -0.6 + (i / (PINS_PER_SIDE - 1)) * 1.2
+        const horizontal = side < 2
+        const sign = side % 2 === 0 ? 1 : -1
+        const x = horizontal ? sign * (HALF + 0.06) : off
+        const z = horizontal ? off : sign * (HALF + 0.06)
+        m.makeRotationY(horizontal ? 0 : Math.PI / 2)
+        m.setPosition(x, 0.03, z)
+        ref.current.setMatrixAt(k++, m)
+      }
+    }
+    ref.current.instanceMatrix.needsUpdate = true
+  }, [])
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, PINS_PER_SIDE * 4]}>
+      <boxGeometry args={[0.16, 0.025, 0.045]} />
+      <meshPhysicalMaterial color="#c9b37a" metalness={1} roughness={0.25} envMapIntensity={1.6} />
+    </instancedMesh>
+  )
+}
+
+/** Small SMD parts scattered on the board. */
+function Components() {
+  const ref = useRef<THREE.InstancedMesh>(null!)
+  const count = 22
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + Math.random() * 0.2
+      const r = 1.35 + Math.random() * 1.1
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.round(Math.random()) * Math.PI / 2)
+      const sx = 0.8 + Math.random() * 0.8
+      m.compose(new THREE.Vector3(Math.cos(ang) * r, 0.025, Math.sin(ang) * r), q, new THREE.Vector3(sx, 1, 1))
+      ref.current.setMatrixAt(i, m)
+    }
+    ref.current.instanceMatrix.needsUpdate = true
+  }, [])
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, count]}>
+      <boxGeometry args={[0.12, 0.05, 0.06]} />
+      <meshPhysicalMaterial color="#23252e" metalness={0.4} roughness={0.5} />
+    </instancedMesh>
+  )
+}
+
+function Chip() {
+  const group = useRef<THREE.Group>(null!)
+  const tilt = useRef<THREE.Group>(null!)
+  const { viewport, gl } = useThree()
+  const { lines, dots } = useMemo(buildTraces, [])
+  const u = useMemo(
     () => ({
       uTime: { value: 0 },
-      uAmp: { value: 0.28 },
-      uFreq: { value: 0.75 },
-      uPointer: { value: new THREE.Vector2() },
-      uVelocity: { value: 0 },
+      uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
       uColorA: { value: sceneTarget.colorA.clone() },
       uColorB: { value: sceneTarget.colorB.clone() },
     }),
-    [],
+    [gl],
   )
 
   useFrame((state, dt) => {
-    const m = mesh.current
-    const u = uniforms
+    const g = group.current
     const mobile = viewport.width < 5
     const L = LAYOUTS[sceneTarget.mode] ?? LAYOUTS[0]
-    const intro = sceneTarget.intro
-
-    u.uTime.value += prefersReducedMotion ? dt * 0.2 : dt
-    u.uAmp.value = damp(u.uAmp.value, L.amp, 2, dt)
-    u.uVelocity.value = damp(u.uVelocity.value, THREE.MathUtils.clamp(scrollState.velocity * 0.02, -1.5, 1.5), 4, dt)
-    u.uPointer.value.set(pointer.sx, pointer.sy)
+    u.uTime.value += prefersReducedMotion ? dt * 0.2 : dt * (1 + Math.min(Math.abs(scrollState.velocity) * 0.01, 2))
     u.uColorA.value.lerp(sceneTarget.colorA, 1 - Math.exp(-3 * dt))
     u.uColorB.value.lerp(sceneTarget.colorB, 1 - Math.exp(-3 * dt))
 
     const tx = mobile ? 0 : L.x
     const ty = mobile ? L.y + 0.6 : L.y
-    const tz = depthFor(L, mobile)
-    m.position.x = damp(m.position.x, tx + pointer.sx * 0.15, 2.5, dt)
-    m.position.y = damp(m.position.y, ty + pointer.sy * 0.15 + Math.sin(state.clock.elapsedTime * 0.6) * 0.06, 2.5, dt)
-    m.position.z = damp(m.position.z, tz, 2.5, dt)
-    const s = L.s * (mobile ? 0.75 : 1) * intro
-    m.scale.setScalar(damp(m.scale.x, s, 3, dt))
-    m.rotation.y += dt * 0.08
-    m.rotation.x = damp(m.rotation.x, pointer.sy * 0.3, 2, dt)
+    g.position.x = damp(g.position.x, tx + pointer.sx * 0.15, 2.5, dt)
+    g.position.y = damp(g.position.y, ty + pointer.sy * 0.15 + Math.sin(state.clock.elapsedTime * 0.6) * 0.06, 2.5, dt)
+    g.position.z = damp(g.position.z, depthFor(L, mobile), 2.5, dt)
+    const s = L.s * (mobile ? 0.75 : 1) * sceneTarget.intro * 0.95
+    g.scale.setScalar(damp(g.scale.x, s, 3, dt))
+
+    // board tilted toward the camera, slowly turning, leaning with the pointer and scroll
+    const t = tilt.current
+    t.rotation.x = damp(t.rotation.x, 0.95 - pointer.sy * 0.25 + scrollState.progress * 0.4, 2, dt)
+    t.rotation.z = damp(t.rotation.z, -pointer.sx * 0.2, 2, dt)
+    t.rotation.y += dt * 0.12
   })
 
-  return (
-    <mesh ref={mesh} scale={0}>
-      <icosahedronGeometry args={[1.25, 96]} />
-      <shaderMaterial vertexShader={blobVertex} fragmentShader={blobFragment} uniforms={uniforms} />
-    </mesh>
-  )
-}
-
-function Rings() {
-  const group = useRef<THREE.Group>(null!)
-  useFrame((state, dt) => {
-    const g = group.current
-    const t = state.clock.elapsedTime
-    g.rotation.x = Math.sin(t * 0.2) * 0.3 + 1.1 + scrollState.progress * 2
-    g.rotation.z += dt * 0.12
-    const blobLayout = LAYOUTS[sceneTarget.mode] ?? LAYOUTS[0]
-    const mobile = state.viewport.width < 5
-    g.position.x = damp(g.position.x, mobile ? 0 : blobLayout.x, 2.2, dt)
-    g.position.y = damp(g.position.y, mobile ? blobLayout.y + 0.6 : blobLayout.y, 2.2, dt)
-    g.position.z = damp(g.position.z, depthFor(blobLayout, mobile), 2.2, dt)
-    const s = blobLayout.s * sceneTarget.intro * (mobile ? 0.75 : 1)
-    g.scale.setScalar(damp(g.scale.x, s, 2.5, dt))
-  })
   return (
     <group ref={group} scale={0}>
-      <mesh>
-        <torusGeometry args={[2.05, 0.012, 16, 256]} />
-        <meshPhysicalMaterial color="#ffffff" metalness={1} roughness={0.12} envMapIntensity={2} />
-      </mesh>
-      <mesh rotation={[0.4, 0.2, 0]}>
-        <torusGeometry args={[2.4, 0.006, 16, 256]} />
-        <meshPhysicalMaterial color="#d4ff3a" emissive="#d4ff3a" emissiveIntensity={1.4} />
-      </mesh>
-      <mesh rotation={[-0.3, 0.6, 0]}>
-        <torusGeometry args={[1.75, 0.04, 32, 256]} />
-        <meshPhysicalMaterial color="#cfd3ff" metalness={1} roughness={0.08} clearcoat={1} envMapIntensity={2.5} />
-      </mesh>
+      <group ref={tilt}>
+        {/* dotted board */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}>
+          <planeGeometry args={[6.5, 6.5]} />
+          <shaderMaterial vertexShader={uvVertex} fragmentShader={boardFragment} uniforms={u} transparent depthWrite={false} />
+        </mesh>
+        {/* traces + vias */}
+        <lineSegments geometry={lines}>
+          <shaderMaterial vertexShader={traceVertex} fragmentShader={traceFragment} uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
+        </lineSegments>
+        <points geometry={dots}>
+          <shaderMaterial vertexShader={viaVertex} fragmentShader={viaFragment} uniforms={u} transparent depthWrite={false} blending={THREE.AdditiveBlending} />
+        </points>
+        <Components />
+        <Pins />
+        {/* package */}
+        <RoundedBox args={[HALF * 2, 0.16, HALF * 2]} radius={0.035} smoothness={4} position={[0, 0.08, 0]}>
+          <meshPhysicalMaterial color="#14151b" metalness={0.5} roughness={0.38} clearcoat={0.6} envMapIntensity={1.2} />
+        </RoundedBox>
+        {/* metal lid */}
+        <RoundedBox args={[1.02, 0.04, 1.02]} radius={0.015} smoothness={3} position={[0, 0.175, 0]}>
+          <meshPhysicalMaterial color="#565b6b" metalness={1} roughness={0.32} envMapIntensity={1.2} />
+        </RoundedBox>
+        {/* glowing die pattern */}
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.197, 0]}>
+          <planeGeometry args={[0.98, 0.98]} />
+          <shaderMaterial vertexShader={uvVertex} fragmentShader={dieFragment} uniforms={u} transparent blending={THREE.AdditiveBlending} depthWrite={false} />
+        </mesh>
+      </group>
     </group>
   )
 }
@@ -213,8 +314,7 @@ export default function Scene() {
           <Lightformer form="ring" intensity={3} color="#d4ff3a" position={[0, -3, -4]} scale={3} />
         </Environment>
         <CameraRig />
-        <Blob />
-        <Rings />
+        <Chip />
         <Particles count={high ? 2600 : 1200} />
         <Effects high={high} />
       </Canvas>
