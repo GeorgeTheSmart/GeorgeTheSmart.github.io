@@ -16,7 +16,7 @@ html { background: var(--bg); color: var(--fg); -webkit-font-smoothing: antialia
 html.lenis, html.lenis body { height: auto; }
 .lenis.lenis-smooth { scroll-behavior: auto !important; }
 html.is-loading { overflow: hidden; }
-body { font-family: var(--sans); font-size: 16px; line-height: 1.5; background: var(--bg); overflow-x: hidden; }
+body { font-family: var(--sans); font-size: 16px; line-height: 1.5; background: var(--bg); overflow-x: clip; }
 a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 ul { list-style: none; }
@@ -261,4 +261,96 @@ main, .nav, .contact { position: relative; z-index: 2; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+/* ── Engine chapter: dive into the chip + live order book ───────── */
+.engine { position: relative; height: 340vh; }
+.engine-sticky { position: sticky; top: 0; height: 100svh; overflow: hidden; display: grid; place-items: center; padding: 72px var(--gutter) 24px; }
+.engine-intro { position: absolute; inset: 0 var(--gutter); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; opacity: 0; pointer-events: none; text-shadow: 0 2px 30px rgba(0,0,0,.9); }
+.engine-intro .section-label { justify-content: center; margin-bottom: 20px; }
+.engine-intro p { margin-top: 20px; }
+.engine-panel {
+  --bid: #c6ff4a; --ask: #ff7a3d;
+  position: relative; width: min(1180px, 100%); max-height: 100%; overflow: auto; opacity: 0; pointer-events: none;
+  display: flex; flex-direction: column; gap: 16px; padding: clamp(14px, 2vw, 24px);
+  background: rgba(8, 8, 12, 0.72); border: 1px solid var(--line); border-radius: 20px;
+  backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 0 0 1px rgba(255, 122, 61, 0.08), 0 30px 120px rgba(255, 90, 31, 0.12);
+  font-variant-numeric: tabular-nums;
+}
+.ob-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.ob-head h3 { font-size: clamp(22px, 2.6vw, 36px); font-weight: 500; letter-spacing: -0.03em; }
+.ob-ltp { display: flex; flex-direction: column; align-items: flex-end; }
+.ob-ltp strong { font: 500 clamp(26px, 3vw, 40px) var(--mono); letter-spacing: -0.03em; color: #ffd24a; }
+.ob-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; min-height: 0; flex: 1; }
+.ob-foot { flex-shrink: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.ob-cols { display: grid; grid-template-columns: 14px 70px 90px 1fr; gap: 8px; padding: 0 10px 6px; font-size: 11px; }
+.ob-side { display: flex; flex-direction: column; gap: 2px; }
+.ob-row {
+  position: relative; display: grid; grid-template-columns: 14px 70px 90px 1fr; gap: 8px; align-items: center;
+  padding: 5px 10px; border-radius: 6px; font: 13px var(--mono); text-align: left; transition: background .2s;
+}
+.ob-row:hover { background: rgba(255, 255, 255, 0.05); }
+.ob-row.sell .ob-price { color: var(--ask); }
+.ob-row.buy .ob-price { color: var(--bid); }
+.ob-bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.04); overflow: hidden; }
+.ob-bar i { display: block; height: 100%; border-radius: 3px; transition: width .35s var(--ease); }
+.ob-row.sell .ob-bar i { background: linear-gradient(90deg, rgba(255, 122, 61, .25), var(--ask)); box-shadow: 0 0 12px rgba(255, 122, 61, .5); }
+.ob-row.buy .ob-bar i { background: linear-gradient(90deg, rgba(198, 255, 74, .25), var(--bid)); box-shadow: 0 0 12px rgba(198, 255, 74, .45); }
+.ob-row.is-hit { animation: obHit .7s var(--ease); }
+@keyframes obHit { 0% { background: rgba(255, 210, 74, .35); } 100% { background: transparent; } }
+.ob-mine i { display: block; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #fff; }
+.ob-spread { display: flex; justify-content: center; gap: 10px; padding: 8px; margin: 4px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); color: #ffd24a; }
+.ob-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; overflow: hidden; }
+.ob-ladder { min-height: 0; overflow: hidden; }
+.ob-ticket { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 255, 255, 0.02); }
+.ob-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; gap: 4px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); }
+.ob-seg button { padding: 9px; border-radius: 7px; font: 500 14px var(--sans); text-transform: capitalize; color: var(--muted); transition: background .25s, color .25s; }
+.ob-seg.small button { padding: 6px; font-size: 13px; }
+.ob-seg button.on { background: rgba(255, 255, 255, 0.12); color: var(--fg); }
+.ob-seg button.on.buy { background: var(--bid); color: #000; }
+.ob-seg button.on.sell { background: var(--ask); color: #000; }
+.ob-field { display: grid; gap: 4px; }
+.ob-field input { width: 100%; min-width: 0; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0, 0, 0, .4); color: var(--fg); font: 15px var(--mono); }
+.ob-field input:disabled { color: var(--muted); }
+.ob-field input:focus { outline: none; border-color: #ffd24a; }
+.ob-step { display: grid; grid-template-columns: 38px 1fr 38px; gap: 6px; }
+.ob-step button { border-radius: 8px; border: 1px solid var(--line); font-size: 18px; }
+.ob-step button:disabled { opacity: .3; }
+.ob-submit { padding: 12px; border-radius: 10px; font-weight: 600; color: #000; transition: transform .2s, box-shadow .3s; }
+.ob-submit.buy { background: var(--bid); }
+.ob-submit.sell { background: var(--ask); }
+.ob-submit:hover { transform: translateY(-1px); box-shadow: 0 8px 30px rgba(255, 210, 74, .25); }
+.ob-note { min-height: 2.6em; font-size: 12px; text-transform: none; color: var(--fg); }
+.ob-you { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 10px; align-items: end; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.ob-you div { display: flex; flex-direction: column; }
+.ob-you strong { font: 500 18px var(--mono); }
+.ob-you .up { color: var(--bid); } .ob-you .down { color: var(--ask); }
+.ob-you .ulink { font-size: 11px; }
+.ob-tape { display: flex; flex-direction: column; gap: 2px; padding: 6px 4px 0; flex: 1; min-height: 0; max-height: 170px; overflow: hidden; }
+.ob-tape .ob-cols, .ob-trade { grid-template-columns: 1fr 1fr 1fr; }
+.ob-trade { display: grid; gap: 8px; padding: 3px 10px; font: 12px var(--mono); animation: obIn .5s var(--ease); }
+.ob-trade.buy span:first-child { color: var(--bid); } .ob-trade.sell span:first-child { color: var(--ask); }
+.ob-trade.mine { background: rgba(255, 255, 255, .08); border-radius: 6px; }
+@keyframes obIn { from { opacity: 0; transform: translateY(-6px); } }
+.ob-foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: 11px; text-transform: none; line-height: 1.5; }
+.ob-foot span:last-child { max-width: 62ch; text-align: right; }
+
+@media (max-width: 900px) {
+  .engine { height: 300vh; }
+  .engine-sticky { padding: 64px 12px 12px; }
+  .engine-panel { padding: 12px; border-radius: 16px; gap: 10px; }
+  .ob-head { align-items: flex-start; }
+  .ob-grid { grid-template-columns: 1fr; gap: 10px; flex: none; }
+  .ob-ladder, .ob-right { overflow: visible; }
+  .ob-head h3 { font-size: 20px; }
+  .ob-ltp strong { font-size: 24px; }
+  .bids .ob-row:nth-child(n+5) { display: none; }
+  .asks .ob-row:nth-last-child(n+5) { display: none; }
+  .ob-you { grid-template-columns: repeat(3, 1fr); }
+  .ob-you .ulink { grid-column: 1 / -1; justify-self: start; }
+  .ob-cols, .ob-row { grid-template-columns: 10px 54px 74px 1fr; gap: 6px; }
+  .ob-row { padding: 3px 8px; font-size: 12px; }
+  .ob-tape { display: none; }
+  .ob-foot span:last-child { text-align: left; }
 }

@@ -36,7 +36,7 @@ export default function Process() {
     <section className="process" id="process" ref={root}>
       <div className="process-pin">
         <div className="process-head section">
-          <div className="section-label mono"><span>03</span> Process</div>
+          <div className="section-label mono"><span>04</span> Process</div>
           <h2 className="big-title">How the <em className="serif">magic</em> happens</h2>
           <div className="process-progress"><i /></div>
         </div>

@@ -36,6 +36,7 @@ export default function Nav({ ready }: { ready: boolean }) {
       <nav className="nav-links">
         <TLink to="/#work" label="Work">Work</TLink>
         <TLink to="/#about" label="About">About</TLink>
+        <TLink to="/#engine" label="Engine">Engine</TLink>
         <TLink to="/#process" label="Process">Process</TLink>
       </nav>
       <div className="nav-right">

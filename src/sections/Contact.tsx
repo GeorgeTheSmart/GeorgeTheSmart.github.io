@@ -27,7 +27,7 @@ export default function Contact() {
 
   return (
     <section className="contact" id="contact" ref={root}>
-      <div className="section-label mono"><span>04</span> Contact</div>
+      <div className="section-label mono"><span>05</span> Contact</div>
       <h2 className="contact-title">
         <SplitText text="Let’s build" className="line" />
         <SplitText text="something" className="line serif-line" />

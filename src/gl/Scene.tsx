@@ -160,19 +160,33 @@ function Chip() {
     u.uColorA.value.lerp(sceneTarget.colorA, 1 - Math.exp(-3 * dt))
     u.uColorB.value.lerp(sceneTarget.colorB, 1 - Math.exp(-3 * dt))
 
-    const tx = mobile ? 0 : L.x
-    const ty = mobile ? L.y + 0.6 : L.y
-    g.position.x = damp(g.position.x, tx + pointer.sx * 0.15, 2.5, dt)
-    g.position.y = damp(g.position.y, ty + pointer.sy * 0.15 + Math.sin(state.clock.elapsedTime * 0.6) * 0.06, 2.5, dt)
-    g.position.z = damp(g.position.z, depthFor(L, mobile), 2.5, dt)
-    const s = L.s * (mobile ? 0.75 : 1) * sceneTarget.intro * 0.95
+    // dive: 0 = normal layout, 1 = camera right above the die (Engine chapter)
+    const dv = sceneTarget.dive
+    const mix = THREE.MathUtils.lerp
+    const tx = mix(mobile ? 0 : L.x, 0, dv)
+    const ty = mix(mobile ? L.y + 0.6 : L.y, -0.02, dv)
+    const tz = mix(depthFor(L, mobile), 4.55, dv)
+    const wobble = 1 - dv
+    const speed = 2.5 + dv * 4
+    g.position.x = damp(g.position.x, tx + pointer.sx * 0.15 * wobble, speed, dt)
+    g.position.y = damp(g.position.y, ty + (pointer.sy * 0.15 + Math.sin(state.clock.elapsedTime * 0.6) * 0.06) * wobble, speed, dt)
+    g.position.z = damp(g.position.z, tz, speed, dt)
+    const s = mix(L.s * (mobile ? 0.75 : 1), 1, dv) * sceneTarget.intro * 0.95
     g.scale.setScalar(damp(g.scale.x, s, 3, dt))
 
-    // board tilted toward the camera, slowly turning, leaning with the pointer and scroll
+    // board tilted toward the camera, slowly turning, leaning with the pointer and scroll;
+    // during the dive it turns flat to face the camera and stops spinning
     const t = tilt.current
-    t.rotation.x = damp(t.rotation.x, 0.95 - pointer.sy * 0.25 + scrollState.progress * 0.4, 2, dt)
-    t.rotation.z = damp(t.rotation.z, -pointer.sx * 0.2, 2, dt)
-    t.rotation.y += dt * 0.12
+    const tiltX = mix(0.95 - pointer.sy * 0.25 + scrollState.progress * 0.4, Math.PI / 2, dv)
+    t.rotation.x = damp(t.rotation.x, tiltX, 2 + dv * 4, dt)
+    t.rotation.z = damp(t.rotation.z, -pointer.sx * 0.2 * wobble, 2, dt)
+    if (dv > 0.02) {
+      const quarter = Math.PI / 2
+      const target = Math.round(t.rotation.y / quarter) * quarter
+      t.rotation.y = damp(t.rotation.y, target, 1 + dv * 5, dt)
+    } else {
+      t.rotation.y += dt * 0.12
+    }
   })
 
   return (
