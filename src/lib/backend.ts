@@ -4,8 +4,14 @@
  * supabase/schema.sql); the full client library is loaded only on the admin page.
  * With no project configured every call quietly does nothing.
  */
-export const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, '') ?? ''
-export const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? ''
+// The project's public (anon) key is meant to ship in the browser: it can only call the
+// functions in supabase/schema.sql. VITE_SUPABASE_* in .env.local overrides both for a test project.
+const PROJECT_URL = 'https://zonrmjnumnorebsrhbec.supabase.co'
+const PROJECT_ANON_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpvbnJtam51bW5vcmVic3JoYmVjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY0MzE3NjcsImV4cCI6MjExMjAwNzc2N30.3s8-7Ukb9NK7HbH_eYTMlCwuQGbhJ5_xBtohyVKNqiE'
+
+export const SUPABASE_URL = ((import.meta.env.VITE_SUPABASE_URL as string | undefined) || PROJECT_URL).replace(/\/$/, '')
+export const SUPABASE_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || PROJECT_ANON_KEY
 export const backendReady = !!(SUPABASE_URL && SUPABASE_KEY)
 
 export async function rpc<T = unknown>(fn: string, args: Record<string, unknown>, keepalive = false): Promise<T | null> {
@@ -46,7 +52,7 @@ let starting: Promise<string | null> | null = null
 
 /** Record a page view: the first one in a tab starts a visit, later ones are appended to it. */
 export function trackPage(path: string) {
-  if (!backendReady || isBot() || path.startsWith('/admin')) return
+  if (!backendReady || isBot() || path.startsWith('/admin') || /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return
   try { if (localStorage.getItem('owner') === '1') return } catch { /* storage blocked */ }
   if (!starting) {
     try { visitId = sessionStorage.getItem('visit') } catch { visitId = null }

@@ -2,7 +2,6 @@
 
 The site runs on GitHub Pages, which has no server, so visits and messages are stored in a
 free Supabase project. Visitors can only *add* records; only you, signed in, can read them.
-Until the two settings in step 5 exist, the site works as before and simply records nothing.
 
 1. **Create the project.** Sign up at https://supabase.com, then *New project* (the free plan is enough).
    Pick a region close to your visitors (for example Mumbai) and save the database password somewhere safe.
@@ -20,23 +19,17 @@ Until the two settings in step 5 exist, the site works as before and simply reco
    insert into public.admins (email) values ('you@example.com');
    ```
 
-5. **Give the site the project address.** In Supabase: *Project Settings → API* (or *Data API*), copy the
-   *Project URL* and the *anon public* key. These two are meant to be public; the database rules decide
-   what they can do. In GitHub: the repository → *Settings → Secrets and variables → Actions → Variables
-   → New repository variable*, and add
-
-   | Name | Value |
-   |---|---|
-   | `VITE_SUPABASE_URL` | the Project URL |
-   | `VITE_SUPABASE_ANON_KEY` | the anon public key |
-
-   For local development, put the same two lines in a file called `.env.local` in the project folder
-   (it is ignored by git):
+5. **Give the site the project address.** The live project's URL and *anon public* key are written
+   into [`src/lib/backend.ts`](src/lib/backend.ts). Both are meant to be public; the database rules
+   decide what they can do. To point a local copy at a different project, put these in `.env.local`
+   (ignored by git):
 
    ```
    VITE_SUPABASE_URL=https://xxxx.supabase.co
    VITE_SUPABASE_ANON_KEY=eyJ...
    ```
+
+   Visits from localhost are never recorded.
 
 6. **Redeploy.** Push any commit, or *Actions → Deploy to GitHub Pages → Run workflow*.
 

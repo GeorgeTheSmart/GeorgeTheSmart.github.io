@@ -55,6 +55,9 @@ alter table public.messages enable row level security;
 
 -- nobody but the owner sees anything; the public key has no table access at all
 revoke all on public.admins, public.visits, public.messages from anon;
+-- the signed-in owner reads and tidies the data (row level security still applies)
+grant select on public.admins to authenticated;
+grant select, update, delete on public.visits, public.messages to authenticated;
 
 create or replace function public.is_owner() returns boolean
 language sql stable security definer set search_path = public as $$
