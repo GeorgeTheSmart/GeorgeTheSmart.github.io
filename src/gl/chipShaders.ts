@@ -17,6 +17,7 @@ void main(){
 `
 
 export const traceFragment = /* glsl */ `
+uniform float uFade;
 uniform float uTime;
 uniform vec3 uColorA;
 uniform vec3 uColorB;
@@ -30,9 +31,9 @@ void main(){
   float d = head - vDist;
   float pulse = step(0.0, d) * smoothstep(0.45, 0.0, d);
   vec3 base = mix(uColorA, uColorB, vSeed) * 0.35;
-  vec3 col = base + mix(uColorB, vec3(1.0), 0.35) * pulse * 2.6;
+  vec3 col = base + mix(uColorB, vec3(1.0), 0.35) * pulse * 1.6;
   float fade = smoothstep(3.2, 1.6, vR);
-  gl_FragColor = vec4(col, (0.45 + pulse) * fade);
+  gl_FragColor = vec4(col, (0.45 + pulse) * fade * uFade);
 }
 `
 
@@ -49,6 +50,7 @@ void main(){
 `
 
 export const viaFragment = /* glsl */ `
+uniform float uFade;
 uniform float uTime;
 uniform vec3 uColorB;
 varying float vSeed;
@@ -56,7 +58,7 @@ void main(){
   float d = length(gl_PointCoord - 0.5);
   float ring = smoothstep(0.5, 0.35, d) * smoothstep(0.12, 0.25, d);
   float blink = 0.4 + 0.6 * smoothstep(0.6, 1.0, sin(uTime * 2.0 + vSeed * 30.0));
-  gl_FragColor = vec4(uColorB * (0.6 + blink), ring * (0.5 + 0.5 * blink));
+  gl_FragColor = vec4(uColorB * (0.6 + blink), ring * (0.5 + 0.5 * blink) * uFade);
 }
 `
 
@@ -92,12 +94,13 @@ void main(){
            + uColorB * core * 0.9
            + vec3(0.85) * (ring * 0.45 + frame * 0.3);
   float edge = smoothstep(1.0, 0.94, box);
-  gl_FragColor = vec4(col * edge * 0.75, 1.0);
+  gl_FragColor = vec4(col * edge * 0.6, 1.0);
 }
 `
 
 // Faint dotted PCB grid under the chip.
 export const boardFragment = /* glsl */ `
+uniform float uFade;
 uniform vec3 uColorA;
 varying vec2 vUv;
 void main(){
@@ -106,6 +109,6 @@ void main(){
   vec2 g = fract(vUv * 46.0) - 0.5;
   float dot = smoothstep(0.12, 0.05, length(g));
   float fade = smoothstep(1.0, 0.25, r);
-  gl_FragColor = vec4(mix(vec3(0.5), uColorA, 0.5), dot * fade * 0.35);
+  gl_FragColor = vec4(mix(vec3(0.5), uColorA, 0.5), dot * fade * 0.35 * uFade);
 }
 `

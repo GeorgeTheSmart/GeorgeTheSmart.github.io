@@ -213,7 +213,7 @@ export const arcs: { id: ArcId; numeral: string; title: string; kicker: string; 
   {
     id: 'metal',
     numeral: 'III',
-    title: 'The Metal',
+    title: 'The Engine',
     kicker: 'And down to where every nanosecond counts',
     body: 'Underneath every intelligent system is code that has to be fast and correct. The last chapter goes all the way down: a stock exchange engine with no allocations, no locks and no excuses on its hot path.',
     palette: ['#ff5a1f', '#ffd24a'],

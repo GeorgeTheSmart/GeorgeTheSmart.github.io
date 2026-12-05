@@ -6,6 +6,7 @@ import { TransitionProvider } from './components/Transition'
 import Preloader from './components/Preloader'
 import Cursor from './components/Cursor'
 import Nav from './components/Nav'
+import SocialDock from './components/SocialDock'
 import Home from './pages/Home'
 import Project from './pages/Project'
 import NotFound from './pages/NotFound'
@@ -38,6 +39,7 @@ export default function App() {
       <Preloader onDone={onDone} />
       <Cursor />
       <Nav ready={ready} />
+      <SocialDock ready={ready} />
       <Routes location={location}>
         <Route path="/" element={<Home ready={ready} />} />
         <Route path="/work/:slug" element={<Project />} />

@@ -1,14 +1,23 @@
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import gsap from 'gsap'
 import { arcs, projects } from '../content'
 import ProjectCard from '../components/ProjectCard'
 import { useGsap, useSceneMode } from '../lib/hooks'
+import { sceneTarget } from '../lib/store'
+
+const CHAPTER = { model: 1, agent: 4, metal: 3 } as const
 
 type Arc = (typeof arcs)[number]
 
 function ArcSection({ arc, start }: { arc: Arc; start: number }) {
   const root = useRef<HTMLElement>(null)
   useSceneMode(root, 2, arc.palette)
+  useLayoutEffect(() => {
+    const set = () => { sceneTarget.chapter = CHAPTER[arc.id] }
+    const st = ScrollTrigger.create({ trigger: root.current, start: 'top 55%', end: 'bottom 45%', onEnter: set, onEnterBack: set })
+    return () => st.kill()
+  }, [arc.id])
   const list = arc.projects.map((s) => projects.find((p) => p.slug === s)!).filter(Boolean)
 
   useGsap(root, () => {

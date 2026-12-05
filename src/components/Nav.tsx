@@ -7,7 +7,6 @@ import { scrollState } from '../lib/store'
 
 export default function Nav({ ready }: { ready: boolean }) {
   const ref = useRef<HTMLElement>(null)
-  const [hidden, setHidden] = useState(false)
   const [pct, setPct] = useState(0)
 
   useEffect(() => {
@@ -15,13 +14,8 @@ export default function Nav({ ready }: { ready: boolean }) {
   }, [ready])
 
   useEffect(() => {
-    let last = 0
+    // the header stays pinned on every page; it only tracks scroll progress
     const tick = () => {
-      const y = scrollState.y
-      if (Math.abs(y - last) > 4) {
-        setHidden(y > last && y > 200)
-        last = y
-      }
       setPct(Math.round(scrollState.progress * 100))
     }
     gsap.ticker.add(tick)
@@ -29,7 +23,7 @@ export default function Nav({ ready }: { ready: boolean }) {
   }, [])
 
   return (
-    <header className={`nav ${hidden ? 'is-hidden' : ''}`} ref={ref}>
+    <header className="nav" ref={ref}>
       <TLink to="/" className="nav-logo" label="Home">
         <span className="logo-mark" />{site.firstName}<em>{site.logoSuffix}</em>
       </TLink>

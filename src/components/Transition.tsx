@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, type ReactNode, type MouseEvent } from 'react'
+import { createContext, useCallback, useContext, useRef, type ReactNode, type MouseEvent, type AnchorHTMLAttributes } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
@@ -62,7 +62,7 @@ export const useTransition = () => useContext(TransitionCtx)
 
 export function TLink({ to, label, children, className, ...rest }: {
   to: string; label?: string; children: ReactNode; className?: string; 'data-cursor'?: string
-}) {
+} & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href' | 'onClick' | 'children' | 'className'>) {
   const { go } = useTransition()
   const onClick = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey) return

@@ -71,6 +71,7 @@ export default function Engine({ label = 'Try it' }: { label?: string }) {
   const [pos, setPos] = useState({ shares: 0, cash: 0, fills: 0 })
 
   useSceneMode(root, 2, MERIDIAN)
+  useEffect(() => { sceneTarget.chapter = 3 }, [])
 
   const refresh = useCallback((trades: Trade[]) => {
     if (trades.length) {

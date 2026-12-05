@@ -4,7 +4,8 @@ import { Environment, Lightformer, PerformanceMonitor, RoundedBox } from '@react
 import { EffectComposer, Bloom, ChromaticAberration, Noise, Vignette } from '@react-three/postprocessing'
 import { BlendFunction, ChromaticAberrationEffect } from 'postprocessing'
 import * as THREE from 'three'
-import { particleFragment, particleVertex } from './shaders'
+import Bits, { chipAnchor } from './Bits'
+import { backdropFragment, backdropVertex, particleFragment, particleVertex } from './shaders'
 import { boardFragment, dieFragment, traceFragment, traceVertex, uvVertex, viaFragment, viaVertex } from './chipShaders'
 import { pointer, scrollState, sceneTarget, prefersReducedMotion } from '../lib/store'
 
@@ -116,6 +117,12 @@ function Pins() {
 function Components() {
   const ref = useRef<THREE.InstancedMesh>(null!)
   const count = 22
+  // the loose parts give way to the swarm in the story chapters
+  useFrame(() => {
+    const k = 1 - chipAnchor.swarm
+    ref.current.visible = k > 0.02
+    ref.current.scale.setScalar(Math.max(0.001, k))
+  })
   useLayoutEffect(() => {
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
@@ -148,6 +155,7 @@ function Chip() {
       uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
       uColorA: { value: sceneTarget.colorA.clone() },
       uColorB: { value: sceneTarget.colorB.clone() },
+      uFade: { value: 1 },
     }),
     [gl],
   )
@@ -159,6 +167,8 @@ function Chip() {
     u.uTime.value += prefersReducedMotion ? dt * 0.2 : dt * (1 + Math.min(Math.abs(scrollState.velocity) * 0.01, 2))
     u.uColorA.value.lerp(sceneTarget.colorA, 1 - Math.exp(-3 * dt))
     u.uColorB.value.lerp(sceneTarget.colorB, 1 - Math.exp(-3 * dt))
+    // the board's own traces fade while the swarm draws its own around the chip
+    u.uFade.value = 1 - chipAnchor.swarm * 0.92
 
     // dive: 0 = normal layout, 1 = camera right above the die (Engine chapter)
     const dv = sceneTarget.dive
@@ -173,6 +183,8 @@ function Chip() {
     g.position.z = damp(g.position.z, tz, speed, dt)
     const s = mix(L.s * (mobile ? 0.75 : 1), 1, dv) * sceneTarget.intro * 0.95
     g.scale.setScalar(damp(g.scale.x, s, 3, dt))
+    chipAnchor.position.copy(g.position)
+    chipAnchor.scale = g.scale.x
 
     // board tilted toward the camera, slowly turning, leaning with the pointer and scroll;
     // during the dive it turns flat to face the camera and stops spinning
@@ -187,6 +199,7 @@ function Chip() {
     } else {
       t.rotation.y += dt * 0.12
     }
+    chipAnchor.quat.copy(t.quaternion)
   })
 
   return (
@@ -224,6 +237,46 @@ function Chip() {
   )
 }
 
+let hasPointer = false
+if (typeof window !== 'undefined') window.addEventListener('pointermove', () => { hasPointer = true }, { once: true })
+
+/** Subtle dithered light behind everything; it follows the section colour and leans toward the pointer. */
+function Backdrop() {
+  const { gl, camera } = useThree()
+  const proj = useMemo(() => new THREE.Vector3(), [])
+  const mat = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: backdropVertex,
+    fragmentShader: backdropFragment,
+    depthWrite: false,
+    uniforms: {
+      uTime: { value: 0 }, uAmt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+      uMouse: { value: new THREE.Vector2() }, uChip: { value: new THREE.Vector2() },
+      uTint: { value: new THREE.Color() }, uTint2: { value: new THREE.Color() },
+    },
+  }), [])
+  useFrame((_, dt) => {
+    const u = mat.uniforms
+    if (!prefersReducedMotion) u.uTime.value += dt
+    gl.getDrawingBufferSize(u.uRes.value)
+    // the light comes from wherever the chip is on screen
+    proj.copy(chipAnchor.position).project(camera)
+    const k = 1 - Math.exp(-4 * dt), ch = u.uChip.value
+    ch.set(ch.x + (proj.x - ch.x) * k, ch.y + (proj.y - ch.y) * k)
+    u.uMouse.value.set(pointer.sx, pointer.sy)
+    u.uTint.value.lerp(sceneTarget.colorA, 1 - Math.exp(-2 * dt))
+    u.uTint2.value.lerp(sceneTarget.colorB, 1 - Math.exp(-2 * dt))
+    // quieter behind the project pages, where there is more text to read
+    // full strength behind titles, dimmed behind the reading sections of a project page
+    const reading = sceneTarget.mode === 4 && scrollState.y > window.innerHeight * 0.55
+    u.uAmt.value = damp(u.uAmt.value, sceneTarget.intro * (reading ? 0.42 : sceneTarget.mode === 4 ? 0.85 : 1), 2, dt)
+  })
+  return (
+    <mesh frustumCulled={false} renderOrder={-10} material={mat}>
+      <planeGeometry args={[2, 2]} />
+    </mesh>
+  )
+}
+
 function Particles({ count = 2600 }: { count?: number }) {
   const { gl } = useThree()
   const { positions, seeds } = useMemo(() => {
@@ -247,12 +300,19 @@ function Particles({ count = 2600 }: { count?: number }) {
       uPixelRatio: { value: Math.min(gl.getPixelRatio(), 2) },
       uSpread: { value: 1 },
       uColor: { value: new THREE.Color('#e9e6ff') },
+      uTint: { value: new THREE.Color() },
+      uMouse: { value: new THREE.Vector2(9, 9) },
+      uAspect: { value: 1 },
     }),
     [gl],
   )
   const points = useRef<THREE.Points>(null!)
+  const { size } = useThree()
   useFrame((_, dt) => {
     uniforms.uTime.value += dt
+    uniforms.uAspect.value = size.width / size.height
+    uniforms.uTint.value.copy(sceneTarget.colorB)
+    if (hasPointer) uniforms.uMouse.value.set(pointer.sx, pointer.sy)
     uniforms.uSpread.value = damp(uniforms.uSpread.value, 0.6 + sceneTarget.intro * 0.4, 1.5, dt)
     points.current.rotation.y = scrollState.progress * 1.2 + pointer.sx * 0.05
     points.current.position.y = scrollState.progress * 3
@@ -298,7 +358,7 @@ function Effects({ high }: { high: boolean }) {
   })
   return (
     <EffectComposer multisampling={0}>
-      <Bloom intensity={high ? 0.9 : 0.6} luminanceThreshold={0.55} luminanceSmoothing={0.3} mipmapBlur />
+      <Bloom intensity={high ? 0.5 : 0.36} luminanceThreshold={0.7} luminanceSmoothing={0.25} mipmapBlur />
       <ChromaticAberration ref={ca} offset={offset} radialModulation={false} modulationOffset={0} />
       <Noise opacity={0.035} blendFunction={BlendFunction.OVERLAY} />
       <Vignette eskil={false} offset={0.2} darkness={0.85} />
@@ -323,11 +383,13 @@ export default function Scene() {
         />
         <fog attach="fog" args={['#0a0a0b', 6, 16]} />
         <Environment resolution={256} frames={1}>
-          <Lightformer form="rect" intensity={4} position={[3, 3, 4]} scale={[6, 2, 1]} />
-          <Lightformer form="rect" intensity={2} color="#7a5cff" position={[-4, -1, 2]} scale={[4, 4, 1]} />
-          <Lightformer form="ring" intensity={3} color="#d4ff3a" position={[0, -3, -4]} scale={3} />
+          <Lightformer form="rect" intensity={2.6} position={[3, 3, 4]} scale={[6, 2, 1]} />
+          <Lightformer form="rect" intensity={1.4} color="#7a5cff" position={[-4, -1, 2]} scale={[4, 4, 1]} />
+          <Lightformer form="ring" intensity={1.8} color="#d4ff3a" position={[0, -3, -4]} scale={3} />
         </Environment>
         <CameraRig />
+        <Backdrop />
+        <Bits />
         <Chip />
         <Particles count={high ? 2600 : 1200} />
         <Effects high={high} />

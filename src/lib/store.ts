@@ -21,6 +21,7 @@ export const sceneTarget = {
   // hero = 0, about = 1, work = 2, contact = 3, project page = 4
   mode: 0,
   intro: 0, // 0 → 1 once the preloader finishes
+  chapter: 1, // story chapter on screen: 1 model, 4 agent (Clearpath radar), 3 engine (drives the background network)
   dive: 0, // 0 → 1 as the Engine chapter flies the camera into the chip
 }
 

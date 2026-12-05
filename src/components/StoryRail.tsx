@@ -7,7 +7,7 @@ const STOPS = [
   { id: 'about', label: 'Who I am', num: '·' },
   { id: 'ch-model', label: 'The Model', num: 'I' },
   { id: 'ch-agent', label: 'The Agent', num: 'II' },
-  { id: 'ch-metal', label: 'The Metal', num: 'III' },
+  { id: 'ch-metal', label: 'The Engine', num: 'III' },
   { id: 'process', label: 'How I work', num: 'IV' },
   { id: 'contact', label: 'Your chapter', num: '✦' },
 ]
