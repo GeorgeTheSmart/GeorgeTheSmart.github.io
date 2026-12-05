@@ -46,6 +46,19 @@ export type Project = {
   // two colors used to render the project's cover + tint the 3D scene
   palette: [string, string]
   link?: string
+  caseStudy?: CaseStudy
+}
+
+/**
+ * The "under the hood" section of a project page. Numbers come only from the
+ * project's own README (cite it in `source`); leave `numbers` and `tradeoffs` out
+ * when there are none.
+ */
+export type CaseStudy = {
+  numbers?: { value: string; label: string; note?: string }[]
+  flow: { step: string; detail: string }[]
+  tradeoffs?: string[]
+  source?: string
 }
 
 export const projects: Project[] = [
@@ -69,12 +82,37 @@ export const projects: Project[] = [
       'Self-service workflows on a cloud platform',
     ],
     stats: [
-      { value: 'Agent', label: 'Autonomous triage loop' },
-      { value: 'AIOps', label: 'Incident response' },
-      { value: 'WIP', label: 'Actively being built' },
+      { value: '99.3%', label: 'Root cause ranked #1' },
+      { value: '63ms', label: 'Median time to ticket, no LLM' },
+      { value: '0', label: 'Out-of-policy actions in 20,000 fuzzed proposals' },
     ],
     palette: ['#00c2ff', '#2b5cff'],
-    link: 'https://github.com/GeorgeTheSmart',
+    link: 'https://github.com/GeorgeTheSmart/Clearpath',
+    caseStudy: {
+      numbers: [
+        { value: '99.3%', label: 'Root cause ranked #1 by graph RCA', note: 'most-alerting baseline 55.0%' },
+        { value: '100%', label: 'Root service detected within 10 min at 3 pages/day', note: 'static rules 55.3%' },
+        { value: '92.3%', label: 'Fault type correct, localizer + RAG', note: 'alert-name retrieval 24.3%' },
+        { value: '87.0%', label: 'Fault type correct, full system with a 7B open LLM', note: 'hallucinated evidence 1.7%' },
+        { value: '0.00%', label: 'PII leak rate after redaction', note: 'of 6,580 checks' },
+        { value: '63 ms', label: 'Median pipeline time to ticket', note: 'without the LLM' },
+      ],
+      flow: [
+        { step: 'Alerts', detail: 'Prometheus SLO burn-rate and symptom rules fire through Alertmanager' },
+        { step: 'Correlate', detail: 'A streaming Go correlator dedupes and groups the alert storm by time and topology' },
+        { step: 'Localize', detail: 'Graph root-cause ranking over the mesh call graph (personalised PageRank)' },
+        { step: 'Diagnose', detail: 'Runbook retrieval (BM25 + dense) and a typed diagnosis with every evidence ID verified' },
+        { step: 'Approve', detail: 'A ServiceNow ticket waits for a human; nothing runs without approval' },
+        { step: 'Remediate', detail: 'One allow-listed, reversible action, recorded in a hash-chained audit log' },
+      ],
+      tradeoffs: [
+        'The incidents are simulated, and the simulator and the methods share an author, so the accuracies are upper bounds for this fault model, not production numbers.',
+        'The LLM does not beat the deterministic path: localizer plus runbook gets 99% root cause on the same incidents. The LLM adds a written explanation, not accuracy.',
+        'A simple "downstream-most anomalous service" heuristic matches PageRank on clean data; PageRank only pulls ahead slightly under perturbation.',
+        'The red-team sets were written by the same person as the injection filter, so the real safety bound is structural: human approval plus an allow-list.',
+      ],
+      source: 'https://github.com/GeorgeTheSmart/Clearpath#readme',
+    },
   },
   {
     slug: 'meridian',
@@ -102,6 +140,30 @@ export const projects: Project[] = [
     ],
     palette: ['#ff5a1f', '#ffd24a'],
     link: 'https://github.com/GeorgeTheSmart/Meridian',
+    caseStudy: {
+      numbers: [
+        { value: '27.1M', label: 'Messages/s, core order book', note: '2.8x a std::map-based book' },
+        { value: '11.0M', label: 'Messages/s, NSE exchange with 50 symbols', note: 'p50 91 ns, every order type' },
+        { value: '0.51 µs', label: 'Wire-to-report round trip, p50', note: 'threaded pipeline at 1M msgs/s' },
+        { value: '0', label: 'Heap allocations across 2,000,000 messages', note: 'instrumented operator new' },
+        { value: '40.3 ms', label: 'Crash recovery after kill -9', note: 'identical replayed event stream' },
+        { value: '69', label: 'Tests, with differential fuzzing and sanitizers', note: 'ASan, UBSan, TSan' },
+      ],
+      flow: [
+        { step: 'Gateway', detail: 'TCP order entry on epoll; enforces order-id uniqueness across shards' },
+        { step: 'Rings', detail: 'Lock-free SPSC ring buffers feed each shard' },
+        { step: 'Journal', detail: 'Each batch is appended to an mmap write-ahead journal and committed before matching' },
+        { step: 'Match', detail: 'A pinned single-writer thread per shard runs the price-time book and NSE rules' },
+        { step: 'Market data', detail: 'Sequenced UDP multicast with 5-level depth, gap detection and A/B line arbitration' },
+      ],
+      tradeoffs: [
+        'Mapping sequential order IDs straight to slots roughly doubled throughput by keeping the live set in cache, but client-chosen IDs could collide, so the hash policy is a template parameter and both are fuzz-tested.',
+        'NSE price bands make a flat price array exact and small (about 600 KB per symbol), so it beats a tree here rather than just being faster.',
+        'On a 2-vCPU VM the threaded pipeline is slower than single-threaded replay: threading buys isolation of the matcher from I/O, not raw throughput.',
+        'Tail latency above p99.9 on the VM measures the hypervisor, not the engine; isolated bare-metal cores are needed to see the real tail.',
+      ],
+      source: 'https://github.com/GeorgeTheSmart/Meridian#readme',
+    },
   },
   {
     slug: 'eduvision',
@@ -128,7 +190,16 @@ export const projects: Project[] = [
       { value: 'Built', label: 'Completed project' },
     ],
     palette: ['#00c2a8', '#c6ff4a'],
-    link: 'https://github.com/GeorgeTheSmart',
+    link: 'https://github.com/GeorgeTheSmart/EduVision',
+    caseStudy: {
+      flow: [
+        { step: 'Capture', detail: 'Printed pages, slides and images' },
+        { step: 'Extract', detail: 'OCR and computer vision pull out the text and content' },
+        { step: 'Understand', detail: 'NLP and generative AI summarise the material' },
+        { step: 'Assess', detail: 'Quizzes check what the student has understood' },
+        { step: 'Tutor', detail: 'Adaptive, personalised tutoring for each student' },
+      ],
+    },
   },
   {
     slug: 'rlt',
@@ -156,6 +227,15 @@ export const projects: Project[] = [
     ],
     palette: ['#ff2e88', '#7a5cff'],
     link: 'https://github.com/GeorgeTheSmart',
+    caseStudy: {
+      flow: [
+        { step: 'Profile', detail: 'Agents keep a dynamic profile of how the student learns' },
+        { step: 'Evaluate', detail: 'They assess the student\u2019s current understanding' },
+        { step: 'Decide', detail: 'An RL policy over an MDP picks the next teaching intervention' },
+        { step: 'Explain', detail: 'RAG grounds the explanation in the course material' },
+        { step: 'Adapt', detail: 'The strategy updates as the student progresses' },
+      ],
+    },
   },
 ]
 

@@ -29,3 +29,13 @@ export const prefersReducedMotion =
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export const isTouch = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches
+
+/**
+ * Weak or data-saving devices get a lighter 3D scene: lower resolution, fewer
+ * particles and no glow pass. Save-Data skips the 3D scene altogether.
+ */
+const nav = (typeof navigator !== 'undefined' ? navigator : {}) as Navigator & { deviceMemory?: number; connection?: { saveData?: boolean; effectiveType?: string } }
+export const saveData = !!nav.connection?.saveData || /(^|-)2g$/.test(nav.connection?.effectiveType ?? '')
+export const liteGraphics =
+  saveData || (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4 ||
+  (isTouch && typeof window !== 'undefined' && window.innerWidth < 760)

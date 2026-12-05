@@ -1,13 +1,14 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Environment, Lightformer, PerformanceMonitor, RoundedBox } from '@react-three/drei'
 import { EffectComposer, Bloom, ChromaticAberration, Noise, Vignette } from '@react-three/postprocessing'
 import { BlendFunction, ChromaticAberrationEffect } from 'postprocessing'
 import * as THREE from 'three'
 import Bits, { chipAnchor } from './Bits'
-import { backdropFragment, backdropVertex, particleFragment, particleVertex } from './shaders'
+import NeuralNet from './NeuralNet'
+import { particleFragment, particleVertex } from './shaders'
 import { boardFragment, dieFragment, traceFragment, traceVertex, uvVertex, viaFragment, viaVertex } from './chipShaders'
-import { pointer, scrollState, sceneTarget, prefersReducedMotion } from '../lib/store'
+import { pointer, scrollState, sceneTarget, prefersReducedMotion, liteGraphics } from '../lib/store'
 
 type Layout = { x: number; y: number; z: number; s: number }
 const LAYOUTS: Layout[] = [
@@ -147,7 +148,17 @@ function Components() {
 function Chip() {
   const group = useRef<THREE.Group>(null!)
   const tilt = useRef<THREE.Group>(null!)
-  const { viewport, gl } = useThree()
+  const { viewport, gl, camera, size } = useThree()
+  // clicking the chip (outside the story chapters) sends a wave of light out along its traces
+  const poke = useMemo(() => ({ click: false, x: 0, y: 0, spin: 0, pop: 0, v: new THREE.Vector3() }), [])
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      if ((e.target as HTMLElement).closest?.('a, button, input')) return
+      poke.click = true; poke.x = e.clientX; poke.y = e.clientY
+    }
+    window.addEventListener('pointerdown', down)
+    return () => window.removeEventListener('pointerdown', down)
+  }, [poke])
   const { lines, dots } = useMemo(buildTraces, [])
   const u = useMemo(
     () => ({
@@ -156,6 +167,8 @@ function Chip() {
       uColorA: { value: sceneTarget.colorA.clone() },
       uColorB: { value: sceneTarget.colorB.clone() },
       uFade: { value: 1 },
+      uWave: { value: 0 },
+      uBoost: { value: 0 },
     }),
     [gl],
   )
@@ -199,7 +212,26 @@ function Chip() {
     } else {
       t.rotation.y += dt * 0.12
     }
+    if (poke.click) {
+      poke.click = false
+      poke.v.copy(g.position).project(camera)
+      const px = (poke.v.x * 0.5 + 0.5) * size.width, py = (-poke.v.y * 0.5 + 0.5) * size.height
+      const reach = g.scale.x * size.height * 0.16
+      if (chipAnchor.swarm < 0.1 && dv < 0.05 && (px - poke.x) ** 2 + (py - poke.y) ** 2 < reach * reach) {
+        u.uWave.value = 0.3; u.uBoost.value = 1; poke.spin = 2.4; poke.pop = 1
+      }
+    }
+    u.uWave.value += dt * 2.6
+    u.uBoost.value = Math.max(0, u.uBoost.value - dt * 0.55)
+    t.rotation.y += poke.spin * dt
+    poke.spin = damp(poke.spin, 0, 2.2, dt)
+    poke.pop = damp(poke.pop, 0, 5, dt)
+    g.scale.multiplyScalar(1 + poke.pop * 0.06)
     chipAnchor.quat.copy(t.quaternion)
+    // in chapter I the chip steps aside so the neural network has the stage to itself
+    const away = chipAnchor.net
+    t.scale.setScalar(Math.max(0.001, 1 - away))
+    t.visible = away < 0.99
   })
 
   return (
@@ -239,43 +271,6 @@ function Chip() {
 
 let hasPointer = false
 if (typeof window !== 'undefined') window.addEventListener('pointermove', () => { hasPointer = true }, { once: true })
-
-/** Subtle dithered light behind everything; it follows the section colour and leans toward the pointer. */
-function Backdrop() {
-  const { gl, camera } = useThree()
-  const proj = useMemo(() => new THREE.Vector3(), [])
-  const mat = useMemo(() => new THREE.ShaderMaterial({
-    vertexShader: backdropVertex,
-    fragmentShader: backdropFragment,
-    depthWrite: false,
-    uniforms: {
-      uTime: { value: 0 }, uAmt: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
-      uMouse: { value: new THREE.Vector2() }, uChip: { value: new THREE.Vector2() },
-      uTint: { value: new THREE.Color() }, uTint2: { value: new THREE.Color() },
-    },
-  }), [])
-  useFrame((_, dt) => {
-    const u = mat.uniforms
-    if (!prefersReducedMotion) u.uTime.value += dt
-    gl.getDrawingBufferSize(u.uRes.value)
-    // the light comes from wherever the chip is on screen
-    proj.copy(chipAnchor.position).project(camera)
-    const k = 1 - Math.exp(-4 * dt), ch = u.uChip.value
-    ch.set(ch.x + (proj.x - ch.x) * k, ch.y + (proj.y - ch.y) * k)
-    u.uMouse.value.set(pointer.sx, pointer.sy)
-    u.uTint.value.lerp(sceneTarget.colorA, 1 - Math.exp(-2 * dt))
-    u.uTint2.value.lerp(sceneTarget.colorB, 1 - Math.exp(-2 * dt))
-    // quieter behind the project pages, where there is more text to read
-    // full strength behind titles, dimmed behind the reading sections of a project page
-    const reading = sceneTarget.mode === 4 && scrollState.y > window.innerHeight * 0.55
-    u.uAmt.value = damp(u.uAmt.value, sceneTarget.intro * (reading ? 0.42 : sceneTarget.mode === 4 ? 0.85 : 1), 2, dt)
-  })
-  return (
-    <mesh frustumCulled={false} renderOrder={-10} material={mat}>
-      <planeGeometry args={[2, 2]} />
-    </mesh>
-  )
-}
 
 function Particles({ count = 2600 }: { count?: number }) {
   const { gl } = useThree()
@@ -367,32 +362,33 @@ function Effects({ high }: { high: boolean }) {
 }
 
 export default function Scene() {
-  const [dpr, setDpr] = useState(1.5)
-  const [high, setHigh] = useState(true)
+  // light devices start (and stay) on the cheap path: lower resolution, fewer particles, no glow pass
+  const [dpr, setDpr] = useState(liteGraphics ? 1 : 1.5)
+  const [high, setHigh] = useState(!liteGraphics)
   return (
     <div className="gl" aria-hidden>
       <Canvas
         dpr={dpr}
         camera={{ position: [0, 0, 6], fov: 40 }}
-        gl={{ antialias: false, powerPreference: 'high-performance', alpha: false }}
-        onCreated={({ gl }) => gl.setClearColor('#0a0a0b')}
+        gl={{ antialias: false, powerPreference: liteGraphics ? 'low-power' : 'high-performance', alpha: false }}
+        onCreated={({ gl }) => gl.setClearColor('#000000')}
       >
         <PerformanceMonitor
-          onIncline={() => { setDpr(Math.min(window.devicePixelRatio, 2)); setHigh(true) }}
+          onIncline={() => { if (liteGraphics) return; setDpr(Math.min(window.devicePixelRatio, 2)); setHigh(true) }}
           onDecline={() => { setDpr(1); setHigh(false) }}
         />
-        <fog attach="fog" args={['#0a0a0b', 6, 16]} />
+        <fog attach="fog" args={['#000000', 6, 16]} />
         <Environment resolution={256} frames={1}>
           <Lightformer form="rect" intensity={2.6} position={[3, 3, 4]} scale={[6, 2, 1]} />
           <Lightformer form="rect" intensity={1.4} color="#7a5cff" position={[-4, -1, 2]} scale={[4, 4, 1]} />
           <Lightformer form="ring" intensity={1.8} color="#d4ff3a" position={[0, -3, -4]} scale={3} />
         </Environment>
         <CameraRig />
-        <Backdrop />
         <Bits />
+        <NeuralNet />
         <Chip />
-        <Particles count={high ? 2600 : 1200} />
-        <Effects high={high} />
+        <Particles count={liteGraphics ? 700 : high ? 2600 : 1200} />
+        {!liteGraphics && <Effects high={high} />}
       </Canvas>
     </div>
   )

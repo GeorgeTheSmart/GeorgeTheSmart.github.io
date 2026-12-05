@@ -24,9 +24,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # the build also writes per-project pages, the SPA fallback, sitemap and robots (scripts/postbuild.mjs)
       - run: npm run build
-      # SPA fallback so deep links like /work/meridian load the app
-      - run: cp dist/index.html dist/404.html
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

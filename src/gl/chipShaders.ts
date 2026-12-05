@@ -19,6 +19,8 @@ void main(){
 export const traceFragment = /* glsl */ `
 uniform float uFade;
 uniform float uTime;
+uniform float uWave; // radius of the click wave running out along the traces
+uniform float uBoost; // its strength, 0 when idle
 uniform vec3 uColorA;
 uniform vec3 uColorB;
 varying float vDist;
@@ -33,7 +35,9 @@ void main(){
   vec3 base = mix(uColorA, uColorB, vSeed) * 0.35;
   vec3 col = base + mix(uColorB, vec3(1.0), 0.35) * pulse * 1.6;
   float fade = smoothstep(3.2, 1.6, vR);
-  gl_FragColor = vec4(col, (0.45 + pulse) * fade * uFade);
+  float wave = uBoost * exp(-pow((vR - uWave) * 4.0, 2.0));
+  col += mix(uColorA, vec3(1.0), 0.5) * wave * 2.2;
+  gl_FragColor = vec4(col, (0.45 + pulse + wave) * fade * uFade);
 }
 `
 

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { arcs, projects, stories } from '../content'
+import { arcs, projects, stories, type Project } from '../content'
 import SplitText from '../components/SplitText'
 import { TLink } from '../components/Transition'
 import { useGsap } from '../lib/hooks'
@@ -32,6 +32,43 @@ function scramble(el: HTMLElement, opts: gsap.TweenVars = {}) {
 }
 
 /** "27M" counts up from 0 to 27 and keeps its suffix; words like "Agent" are left as they are. */
+/** Under the hood: measured numbers, the architecture as a flow, and honest trade-offs. */
+function CaseStudySection({ cs }: { cs: NonNullable<Project['caseStudy']> }) {
+  return (
+    <section className="case section" aria-label="Under the hood">
+      <div className="section-label mono"><span>05</span> Under the hood</div>
+      {cs.numbers && (
+        <div className="case-block">
+          <h2 className="case-title">Measured</h2>
+          <dl className="case-numbers">
+            {cs.numbers.map((n) => (
+              <div key={n.label}>
+                <dt className="case-value">{n.value}</dt>
+                <dd>{n.label}{n.note && <span className="mono muted">{n.note}</span>}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      <div className="case-block">
+        <h2 className="case-title">How it fits together</h2>
+        <ol className="case-flow">
+          {cs.flow.map((f, i) => (
+            <li key={f.step}><span className="mono case-step">{String(i + 1).padStart(2, '0')} · {f.step}</span><span>{f.detail}</span></li>
+          ))}
+        </ol>
+      </div>
+      {cs.tradeoffs && (
+        <div className="case-block">
+          <h2 className="case-title">Trade-offs and limits</h2>
+          <ul className="case-tradeoffs">{cs.tradeoffs.map((t) => <li key={t}>{t}</li>)}</ul>
+        </div>
+      )}
+      {cs.source && <a className="mono ulink case-source" href={cs.source} target="_blank" rel="noreferrer">Every number above comes from the project README ↗</a>}
+    </section>
+  )
+}
+
 function CountUp({ value }: { value: string }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -230,7 +267,7 @@ export default function Project() {
     story.demo === 'tutor' ? <TutorDemo /> : <IncidentDemo />
 
   return (
-    <main className="project" ref={root} key={p.slug}>
+    <main className="project" id="main" tabIndex={-1} ref={root} key={p.slug}>
       <section className="proj-hero section">
         <TLink to="/#story" className="mono ulink back" label="Story">← Back to the story</TLink>
         {arc && <span className="mono proj-arc">{`Chapter ${arc.numeral} · ${arc.title}`}</span>}
@@ -303,6 +340,7 @@ export default function Project() {
           ))}
         </div>
       </section>
+      {p.caseStudy && <CaseStudySection cs={p.caseStudy} />}
       {p.link && (
         <section className="section proj-cta">
           <a className="pill" href={p.link} target="_blank" rel="noreferrer" data-cursor="Open">View on GitHub ↗</a>

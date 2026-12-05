@@ -7,7 +7,7 @@ import Contact from '../sections/Contact'
 
 export default function Home({ ready }: { ready: boolean }) {
   return (
-    <main>
+    <main id="main" tabIndex={-1}>
       <Hero ready={ready} />
       <About />
       <Story />

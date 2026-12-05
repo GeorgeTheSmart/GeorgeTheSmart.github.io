@@ -42,6 +42,24 @@ function ArcSection({ arc, start }: { arc: Arc; start: number }) {
         <div className="section-label mono"><span>Chapter {arc.numeral}</span> {arc.title}</div>
         <h2 className="big-title">{arc.kicker}</h2>
         <p className="arc-body lead">{arc.body}</p>
+        {arc.id === 'agent' && (
+          <div className="net-ui mono">
+            <p className="net-hint"><i aria-hidden />Click a red service to fix it yourself, or a healthy one to break it and watch the agent respond</p>
+            <div className="net-row">
+              <button type="button" className="net-fire" onClick={() => window.dispatchEvent(new Event('radar:break'))}>Break a service</button>
+              <p className="net-readout" id="radar-readout" aria-live="polite">All services healthy</p>
+            </div>
+          </div>
+        )}
+        {arc.id === 'model' && (
+          <div className="net-ui mono">
+            <p className="net-hint"><i aria-hidden />Hover a neuron to fire it. Drag one to stretch the network, let go to launch a pass</p>
+            <div className="net-row">
+              <button type="button" className="net-fire" onClick={() => window.dispatchEvent(new Event('net:fire'))}>Fire a pass</button>
+              <p className="net-readout" id="net-readout" aria-live="polite">Waiting for a signal</p>
+            </div>
+          </div>
+        )}
       </div>
       <div className={`arc-cards n${list.length}`}>
         {list.map((p, i) => <ProjectCard key={p.slug} p={p} index={start + i} />)}

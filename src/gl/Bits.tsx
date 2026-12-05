@@ -1,17 +1,22 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { pointer, prefersReducedMotion, sceneTarget, scrollState } from '../lib/store'
+import { prefersReducedMotion, sceneTarget, scrollState } from '../lib/store'
 
 /** Where the chip is right now, written by the Chip each frame so the bits can gather around it. */
-export const chipAnchor = { position: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 0, swarm: 0 }
+export const chipAnchor = { position: new THREE.Vector3(), quat: new THREE.Quaternion(), scale: 0, swarm: 0, net: 0 }
+
+/** True while a story chapter (or the top of a project page) is on screen. */
+export function storyOnScreen() {
+  const projectHero = sceneTarget.mode === 4 && scrollState.y < window.innerHeight * 0.55
+  return (sceneTarget.mode === 2 || projectHero) && sceneTarget.dive < 0.15
+}
 
 /**
  * A choreographed swarm of glowing "bits" around the chip, shown only in the story
  * chapters and at the top of project pages. Each chapter is its own shot:
- *  1 The Model: a forward pass. Layers of neurons light up one after another and
- *    signals streak along the weights between them.
+ *  1 The Model is drawn by NeuralNet instead; the swarm stays out of its way.
  *  2 The Agent: a gyroscope. Inclined orbits precess around the chip while trains
  *    of light race along them, each led by a bright head.
  *  4 Clearpath: an incident radar. A sweep turns over the board, a service goes
@@ -25,8 +30,6 @@ export const chipAnchor = { position: new THREE.Vector3(), quat: new THREE.Quate
  * Moving bits stretch along their direction of travel, like a long exposure.
  */
 
-const LAYERS = [4, 6, 6, 4]
-const CYCLE = 2.6 // seconds for one forward pass
 const RINGS = 4
 const PULSE_EVERY = 3.6
 // Clearpath radar: services around the chip, each cycling healthy → incident → triage → resolved
@@ -48,28 +51,50 @@ function serviceState(k: number, t: number) {
   if (ph < 0.92) return { st: 3, f: (ph - 0.82) / 0.1 }
   return { st: 0, f: 1 }
 }
+/**
+ * Visitors can play with the radar: clicking a service in trouble fixes it on the spot,
+ * clicking a healthy one breaks it and the agent comes to triage and resolve it.
+ */
+type Override = { kind: 'fix' | 'break'; t0: number; told: boolean }
+const overrides: (Override | null)[] = Array(SERVICES).fill(null)
+function serviceAt(k: number, t: number, clock: number) {
+  const o = overrides[k]
+  if (o) {
+    const a = clock - o.t0
+    if (o.kind === 'break') {
+      if (a < 1.4) return { st: 1, f: a / 1.4 }
+      if (a < 3) return { st: 2, f: (a - 1.4) / 1.6 }
+      if (a < 3.8) return { st: 3, f: (a - 3) / 0.8 }
+      if (a < 9) return { st: 0, f: 1 }
+    } else {
+      if (a < 0.9) return { st: 3, f: a / 0.9 }
+      if (a < 8) return { st: 0, f: 1 }
+    }
+    overrides[k] = null
+  }
+  return serviceState(k, t)
+}
+const STAGE = ['healthy', 'incident', 'triage', 'resolved']
+function radarSay(html: string) {
+  const el = document.getElementById('radar-readout')
+  if (!el) return
+  el.innerHTML = html
+  el.classList.remove('ping')
+  void el.offsetWidth
+  el.classList.add('ping')
+}
+
 const damp = THREE.MathUtils.damp
 const TAU = Math.PI * 2
 const Z = new THREE.Vector3(0, 0, 1)
 const UP = new THREE.Vector3(0, 1, 0)
 
-function seeded(seed: number) {
+export function seeded(seed: number) {
   let s = seed
   return () => (s = (s * 16807) % 2147483647) / 2147483647
 }
 
-type P = { a: number; b: number; c: number; d: number; node: number; edge: number; trace: number }
-
-function buildModel() {
-  const layerOf: number[] = []
-  const nodes: THREE.Vector3[][] = LAYERS.map((n, li) =>
-    Array.from({ length: n }, (_, k) => new THREE.Vector3((li - (LAYERS.length - 1) / 2) * 1.9, (k - (n - 1) / 2) * 0.62, -0.6)),
-  )
-  nodes.forEach((l, li) => l.forEach(() => layerOf.push(li)))
-  const edges: { A: THREE.Vector3; B: THREE.Vector3; layer: number }[] = []
-  for (let li = 0; li < LAYERS.length - 1; li++) for (const A of nodes[li]) for (const B of nodes[li + 1]) edges.push({ A, B, layer: li })
-  return { flat: nodes.flat(), layerOf, edges }
-}
+type P = { a: number; b: number; c: number; d: number; trace: number }
 
 function buildTraces(r: () => number) {
   // each trace starts outside the chip and runs in to a pin, with one right-angle bend
@@ -111,25 +136,20 @@ function spread(v: THREE.Vector3, fit: number, keepPins: boolean) {
   return v
 }
 
-/** A sharp flash at phase 0 of a repeating cycle, fading over `width` of it. */
-const flash = (phase: number, width: number) => Math.exp(-(((phase % 1) + 1) % 1) / width)
 
 export default function Bits() {
-  const { size } = useThree()
+  const { size, camera } = useThree()
   const mobile = size.width < 760
   const count = mobile ? 360 : 900
   const mesh = useRef<THREE.InstancedMesh>(null!)
   const group = useRef<THREE.Group>(null!)
-  const board = useRef<THREE.Group>(null!)
+  const plane = useRef<THREE.Group>(null!)
 
   const data = useMemo(() => {
     const r = seeded(2025)
-    const model = buildModel()
     const traces = buildTraces(r)
     const params: P[] = Array.from({ length: count }, () => ({
       a: r(), b: r(), c: r(), d: r(),
-      node: Math.floor(r() * model.flat.length),
-      edge: Math.floor(r() * model.edges.length),
       trace: Math.floor(r() * traces.length),
     }))
     const cur = params.map(() => new THREE.Vector3())
@@ -142,19 +162,16 @@ export default function Bits() {
       speed: (i % 2 ? -1 : 1) * (0.22 + i * 0.05),
       q: new THREE.Quaternion(),
     }))
-    return { model, traces, params, cur, off, vel, scale, rings }
+    return { traces, params, cur, off, vel, scale, rings }
   }, [count])
 
-  // fine glowing guides: the weights, the orbits and the circuit traces
+  // fine glowing guides: the orbits and the circuit traces
   const guides = useMemo(() => {
     const mk = () => new THREE.LineBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
     const segs = (pairs: THREE.Vector3[]) => new THREE.BufferGeometry().setFromPoints(pairs)
-    const edgePts = data.model.edges.flatMap((e) => [e.A, e.B])
     const tracePts = data.traces.flatMap((tr) => tr.slice(1).flatMap((pt, k) => [tr[k], pt]))
     const circle = segs(Array.from({ length: 129 }, (_, k) => new THREE.Vector3(Math.cos((k / 128) * TAU), Math.sin((k / 128) * TAU), 0)))
-    const edges = new THREE.LineSegments(segs(edgePts), mk())
     const traces = new THREE.LineSegments(segs(tracePts), mk())
-    edges.userData.src = edgePts.map((v) => v.clone())
     traces.userData.src = tracePts.map((v) => v.clone())
     const ringMat = mk()
     const rings = data.rings.map((rg) => {
@@ -178,8 +195,8 @@ export default function Bits() {
       spokes.push(new THREE.Vector3(Math.cos(a) * 0.95, Math.sin(a) * 0.95, 0), new THREE.Vector3(Math.cos(a) * 2.7, Math.sin(a) * 2.7, 0))
     }
     radar.add(new THREE.LineSegments(segs(spokes), radarMat))
-    root.add(edges, traces, ...rings, wave, wave2, radar)
-    return { root, edges, traces, rings, ringMat, radar, radarMat, wave, waveMat, wave2, wave2Mat, op: [0, 0, 0, 0], fit: -1 }
+    root.add(traces, ...rings, wave, wave2, radar)
+    return { root, traces, rings, ringMat, radar, radarMat, wave, waveMat, wave2, wave2Mat, op: [0, 0, 0], fit: -1 }
   }, [data])
 
   const geo = useMemo(() => new RoundedBoxGeometry(1, 1, 1, 2, 0.22), [])
@@ -196,20 +213,38 @@ export default function Bits() {
   }, [])
 
   const tmp = useMemo(() => ({
-    sway: new THREE.Quaternion(), eul: new THREE.Euler(), obj: new THREE.Object3D(), v: new THREE.Vector3(), w: new THREE.Vector3(), prev: new THREE.Vector3(), dir: new THREE.Vector3(),
+    obj: new THREE.Object3D(), v: new THREE.Vector3(), w: new THREE.Vector3(), prev: new THREE.Vector3(), dir: new THREE.Vector3(),
     col: new THREE.Color(), a: new THREE.Color(), b: new THREE.Color(), white: new THREE.Color(1, 1, 1), e: new THREE.Euler(),
     shown: 0, shape: 0, fit: 1, burst: 0,
+    // radar interaction
+    mx: -9999, my: -9999, click: false, lastSay: -10, keyBreak: false, hoverSvc: -1, prevSt: new Int8Array(SERVICES), sp: new THREE.Vector3(),
   }), [])
+
+  useEffect(() => {
+    const move = (e: PointerEvent) => { tmp.mx = e.clientX; tmp.my = e.clientY }
+    const down = (e: PointerEvent) => {
+      if ((e.target as HTMLElement).closest?.('a, button, input')) return
+      tmp.mx = e.clientX; tmp.my = e.clientY; tmp.click = true
+    }
+    const key = () => { tmp.keyBreak = true }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerdown', down)
+    window.addEventListener('radar:break', key)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerdown', down)
+      window.removeEventListener('radar:break', key)
+    }
+  }, [tmp])
 
   useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.1)
     const t = prefersReducedMotion ? 0 : state.clock.elapsedTime
     // story chapters on the home page, and the top of each project page
-    const projectHero = sceneTarget.mode === 4 && scrollState.y < window.innerHeight * 0.55
-    const inStory = (sceneTarget.mode === 2 || projectHero) && sceneTarget.dive < 0.15
+    const inStory = storyOnScreen()
     tmp.shown = damp(tmp.shown, inStory ? 1 : 0, 2.2, dt)
     chipAnchor.swarm = tmp.shown
-    const { model, traces, params, cur, off, vel, scale, rings } = data
+    const { traces, params, cur, off, vel, scale, rings } = data
     if (inStory && tmp.shape !== sceneTarget.chapter) {
       // a new shot: throw the swarm outward, then let it spiral into the new formation
       if (tmp.shape !== 0 && tmp.shown > 0.3) {
@@ -225,26 +260,25 @@ export default function Bits() {
     const shape = tmp.shape
     const g = group.current
     g.visible = tmp.shown > 0.01
-    if (!g.visible) return
+    if (!g.visible) {
+      tmp.click = tmp.keyBreak = false
+      if (tmp.hoverSvc !== -1) { tmp.hoverSvc = -1; document.documentElement.classList.remove('net-hover') }
+      return
+    }
 
     g.position.copy(chipAnchor.position)
-    // circuits, orbits and the radar live in the chip's own frame and turn with the board;
-    // the network stands upright behind the chip, facing the viewer, and only sways
+    // circuits, orbits and the radar live in the chip's own frame and turn with the board
     g.scale.setScalar(Math.max(0.0001, chipAnchor.scale))
-    const onBoard = shape !== 1
-    if (onBoard) tmp.sway.copy(chipAnchor.quat)
-    else tmp.sway.setFromEuler(tmp.eul.set(-pointer.sy * 0.15, pointer.sx * 0.25, 0))
-    g.quaternion.slerp(tmp.sway, 1 - Math.exp(-8 * dt))
-    board.current.rotation.x = damp(board.current.rotation.x, onBoard ? -Math.PI / 2 : 0, 4, dt)
+    g.quaternion.slerp(chipAnchor.quat, 1 - Math.exp(-8 * dt))
     // tighter around the chip on project pages, where the title sits close by
     tmp.fit = damp(tmp.fit, sceneTarget.mode === 4 ? 0.6 : 1, 3, dt)
     const fit = tmp.fit
     if (Math.abs(guides.fit - fit) > 0.001) {
       guides.fit = fit
-      for (const ln of [guides.edges, guides.traces]) {
+      for (const ln of [guides.traces]) {
         const src = ln.userData.src as THREE.Vector3[]
         const pos = ln.geometry.attributes.position as THREE.BufferAttribute
-        src.forEach((v, k) => { spread(tmp.w.copy(v), fit, ln === guides.traces); pos.setXYZ(k, tmp.w.x, tmp.w.y, tmp.w.z) })
+        src.forEach((v, k) => { spread(tmp.w.copy(v), fit, true); pos.setXYZ(k, tmp.w.x, tmp.w.y, tmp.w.z) })
         pos.needsUpdate = true
       }
       guides.rings.forEach((l, k) => l.scale.setScalar(rings[k].R * fit))
@@ -269,9 +303,9 @@ export default function Bits() {
 
     // guides fade in with their chapter, and swell a little as the shockwave passes
     const swell = 1 + pOn * 0.6
-    const targets = [shape === 1 ? 0.22 : 0, shape === 2 ? 0.34 : 0, shape === 3 ? 0.45 : 0, shape === 4 ? 0.22 : 0]
-    for (let k = 0; k < 4; k++) guides.op[k] = damp(guides.op[k], targets[k] * tmp.shown * swell, 3, dt)
-    const lines = [guides.edges.material, guides.ringMat, guides.traces.material, guides.radarMat] as THREE.LineBasicMaterial[]
+    const targets = [shape === 2 ? 0.34 : 0, shape === 3 ? 0.45 : 0, shape === 4 ? 0.22 : 0]
+    for (let k = 0; k < 3; k++) guides.op[k] = damp(guides.op[k], targets[k] * tmp.shown * swell, 3, dt)
+    const lines = [guides.ringMat, guides.traces.material, guides.radarMat] as THREE.LineBasicMaterial[]
     lines.forEach((lm, k) => {
       lm.opacity = guides.op[k]
       lm.color.copy(tmp.a).lerp(tmp.b, 0.35).lerp(tmp.white, 0.25)
@@ -280,10 +314,11 @@ export default function Bits() {
 
     const wr = Math.max(0.01, pR)
     guides.wave.scale.setScalar(wr)
-    guides.waveMat.opacity = pOn * pOn * 0.9 * tmp.shown
+    const waveOn = shape === 1 ? 0 : tmp.shown // no shockwave over the network
+    guides.waveMat.opacity = pOn * pOn * 0.9 * waveOn
     guides.waveMat.color.copy(tmp.a).lerp(tmp.white, 0.5)
     guides.wave2.scale.setScalar(Math.max(0.01, wr * 0.82))
-    guides.wave2Mat.opacity = pOn * 0.35 * tmp.shown
+    guides.wave2Mat.opacity = pOn * 0.35 * waveOn
     guides.wave2Mat.color.copy(tmp.b)
     // the wave runs out across the board itself
     guides.wave.scale.multiplyScalar(fit)
@@ -291,7 +326,46 @@ export default function Bits() {
 
     guides.radar.scale.setScalar(fit)
     const sweep = t * 1.25
-    const states = shape === 4 ? servicePos.map((_, k) => serviceState(k, t)) : null
+    const clock = state.clock.elapsedTime
+    const states = shape === 4 ? servicePos.map((_, k) => serviceAt(k, t, clock)) : null
+    if (states) {
+      // which service the pointer is on
+      plane.current.updateMatrixWorld()
+      let best = -1, bestD = 44 * 44
+      if (tmp.shown > 0.6) {
+        for (let k = 0; k < SERVICES; k++) {
+          tmp.sp.copy(servicePos[k]).multiplyScalar(fit).applyMatrix4(plane.current.matrixWorld).project(camera)
+          const d2 = ((tmp.sp.x * 0.5 + 0.5) * size.width - tmp.mx) ** 2 + ((-tmp.sp.y * 0.5 + 0.5) * size.height - tmp.my) ** 2
+          if (d2 < bestD) { bestD = d2; best = k }
+        }
+      }
+      if (best !== tmp.hoverSvc) { tmp.hoverSvc = best; document.documentElement.classList.toggle('net-hover', best >= 0) }
+      const act = (k: number) => {
+        const s0 = states[k].st
+        overrides[k] = { kind: s0 === 1 || s0 === 2 ? 'fix' : 'break', t0: clock, told: false }
+        tmp.lastSay = clock
+        if (overrides[k]!.kind === 'fix') radarSay(`<b>Service ${k + 1} fixed by hand</b> · you beat the agent to it`)
+        else radarSay(`<b>Incident injected on service ${k + 1}</b> · the agent is on its way`)
+      }
+      if (tmp.click && best >= 0) act(best)
+      if (tmp.keyBreak) {
+        const healthy = states.map((s, k) => (s.st === 0 ? k : -1)).filter((k) => k >= 0)
+        if (healthy.length) act(healthy[Math.floor(Math.random() * healthy.length)])
+      }
+      // narrate what the agent does
+      for (let k = 0; k < SERVICES; k++) {
+        const now = states[k].st
+        if (now !== tmp.prevSt[k]) {
+          const o = overrides[k]
+          if (now === 3 && o?.kind === 'break' && !o.told) { o.told = true; radarSay(`<b>Agent resolved service ${k + 1}</b> · triaged and fixed in 3.0s`) }
+          // background incidents are narrated at most every few seconds, and never over the visitor's own
+          else if (now === 1 && !o && tmp.shown > 0.6 && clock - tmp.lastSay > 5 && !overrides.some(Boolean)) { tmp.lastSay = clock; radarSay(`<b>Service ${k + 1}: ${STAGE[1]}</b> · agent dispatched`) }
+          tmp.prevSt[k] = now
+        }
+      }
+    } else if (tmp.hoverSvc !== -1) { tmp.hoverSvc = -1; document.documentElement.classList.remove('net-hover') }
+    tmp.click = false
+    tmp.keyBreak = false
 
     for (let i = 0; i < count; i++) {
       const p = params[i]
@@ -301,27 +375,8 @@ export default function Bits() {
       let glow = 0
       let streaky = 1
       if (shape === 1) {
-        // forward pass: each layer fires in turn, its signals travel to the next layer
-        const pass = t / CYCLE
-        if (p.a < 0.4) {
-          // neurons: a tight cluster of bits at each node
-          const li = model.layerOf[p.node]
-          target.copy(model.flat[p.node]).add(tmp.w.set((p.b - 0.5) * 0.2, (p.c - 0.5) * 0.2, (p.d - 0.5) * 0.2))
-          const fire = flash(pass - li / LAYERS.length, 0.1)
-          glow = fire * 3.2
-          size = (0.075 + p.c * 0.035) * (1 + fire * 0.35)
-          streaky = 0
-        } else if (p.d < 0.4) {
-          // signals: one bright pulse per weight while its layer is sending
-          const e = model.edges[p.edge]
-          const u = ((pass - e.layer / LAYERS.length - p.b * 0.05) % 1 + 1) % 1 * LAYERS.length
-          if (u < 1) {
-            const k = u * u * (3 - 2 * u)
-            target.copy(e.A).lerp(e.B, k)
-            size = 0.06
-            glow = 2.2
-          } else target.copy(e.A)
-        } else target.set(0, 0, 0)
+        // chapter I belongs to NeuralNet: the bits tuck away into the chip
+        target.set(0, 0, 0)
       } else if (shape === 2) {
         const ring = rings[Math.floor(p.a * RINGS)]
         if (p.d < 0.62) {
@@ -370,6 +425,7 @@ export default function Bits() {
           else if (st === 2) { tint = RED; glow = 1 + f * 0.5 }
           else if (st === 3) { tint = GREEN; glow = 3.4 * (1 - f) + 0.8 }
           else glow = 0.25 + lit
+          if (k === tmp.hoverSvc) { size *= 1.3; glow += 1.2 }
         } else if (p.a < 0.78) {
           // triage: the agent streams from the chip out to the service in trouble
           const k = Math.floor(p.b * SERVICES)
@@ -450,8 +506,8 @@ export default function Bits() {
 
   return (
     <group ref={group} visible={false}>
-      {/* the shapes are drawn in the x/y plane; this lays that plane onto the board (or stands it up) */}
-      <group ref={board} rotation={[-Math.PI / 2, 0, 0]}>
+      {/* the shapes are drawn in the x/y plane; this lays that plane onto the board */}
+      <group ref={plane} rotation={[-Math.PI / 2, 0, 0]}>
         <primitive object={guides.root} />
         <instancedMesh ref={mesh} args={[geo, mat, count]} frustumCulled={false} />
       </group>

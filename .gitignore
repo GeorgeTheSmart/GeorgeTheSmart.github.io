@@ -2,3 +2,5 @@ node_modules
 dist
 *.tsbuildinfo
 profile-kit
+*.local
+.env
